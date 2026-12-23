@@ -83,7 +83,9 @@ export const FAMILIA = [
   ['Sidnei', 165, 0x76ff12, .76, 1.02],
   ['Theo', 139, 0x38c9a8, .72, 1.00],
   ['Valentina', 139, 0xfa59f2, .62, 1.02],
-  ['Yasmin', 142, 0xff902b, .80, .99]
+  ['Yasmin', 142, 0xff902b, .80, .99],
+  ['Ivo', 175, 0x2495ed, .69, 1.01],
+  ['Marlene', 170, 0xdb4082, .73, 1.00]
 ].map(([nome,alturaCm,corMoto,agressividade,velocidade],i) => ({
   id:nome.toLowerCase(), nome, alturaCm, audioQueda:'./assets/sons/gritos/'+nome+'.mp3', arquivoGlb:'./assets/personagens/'+nome+'.glb?v=24',
   corMoto, agressividade, velocidade, moto:MOTOS[i%MOTOS.length]
