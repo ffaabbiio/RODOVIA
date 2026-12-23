@@ -107,6 +107,12 @@ window.visualViewport?.addEventListener('resize',ajustarMenu);
 window.visualViewport?.addEventListener('scroll',ajustarMenu);
 ajustarMenu();
 
+function indicador(nome,ativo,texto){
+  const el=id(nome);
+  el.hidden=!(ativo>0);
+  if(ativo>0 && el.textContent!==texto)el.textContent=texto;
+}
+
 function resultado(distancia,nivel,derrubados,usouAtalho) {
   try {
     const anterior=Number(localStorage.getItem(chaveRecorde));
@@ -239,6 +245,12 @@ export function criarUI(jogador,modelo,acoes) {
         }
       }
       id('turbo').hidden=moto.turbo<=0;
+      const p=moto.poderes;
+      id('protecaoCabeca').hidden=!p.capacete;
+      indicador('nitro',p.boost,'NITRO '+Math.ceil(p.boost)+' s');
+      indicador('protecaoColete',p.colete,'COLETE ×'+p.colete);
+      indicador('forcaExtra',p.adrenalina,'ADRENALINA '+Math.ceil(p.adrenalina)+' s');
+      indicador('avisoBonus',p.aviso,p.texto);
       if (tempoMarco>0) {
         tempoMarco=Math.max(0,tempoMarco-dt);
         id('marco').style.opacity=Math.min(1,tempoMarco*3,(2.65-tempoMarco)*7);

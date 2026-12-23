@@ -380,3 +380,43 @@ meter::-moz-meter-bar { background:var(--ouro); }
 #menu.final .preferencias,#menu.placar .preferencias{display:none}
 #menu .preferencias #grafPausa,#menu .preferencias #climaPausa{padding:11px 3px;font-size:clamp(10px,2.8vw,12px)}
 @media(max-width:410px){#menu .preferencias{display:block}}
+
+#menu #gorePausa {
+  font:italic 900 clamp(10px,2.8vw,12px) Arial,sans-serif;
+  padding:11px 2px; border:1px solid #99d7ff66; color:#bfe7ff;
+  text-transform:none; letter-spacing:normal;
+}
+#menu #gorePausa.foco {color:#ffce38;border-color:currentColor;background:#172442}
+#menu.final #gorePausa,#menu.placar #gorePausa {display:none}
+@media(max-height:450px){
+  #menu:not(.final,.placar) section {padding:10px 16px}
+  #menu:not(.final,.placar) #titulo {font-size:24px;padding:0}
+  #menu:not(.final,.placar) section button {margin-top:8px;padding:9px 2px}
+}
+#respingos {
+  position:fixed;inset:0;pointer-events:none;opacity:0;
+  background:
+    radial-gradient(ellipse 6% 17% at 0 24%,#870307b8,transparent),
+    radial-gradient(ellipse 4% 12% at 99% 69%,#8b0000ac,transparent),
+    radial-gradient(circle at 5% 17%,#9b0606 0.55%,transparent .7%),
+    radial-gradient(circle at 7% 22%,#8b0000 .28%,transparent .38%),
+    radial-gradient(circle at 2% 39%,#930303 .8%,transparent 1%),
+    radial-gradient(circle at 96% 64%,#8b0000 .65%,transparent .85%),
+    radial-gradient(circle at 93% 58%,#b30000 .3%,transparent .45%),
+    radial-gradient(circle at 97% 77%,#890000 1%,transparent 1.2%),
+    radial-gradient(ellipse 19% 8% at 78% 0,#94030380,transparent);
+}
+#respingos.ativo {animation:respingo 1s ease-out}
+@keyframes respingo {0%,12%{opacity:.78}100%{opacity:0;transform:translateY(2%)}}
+
+#poderes{position:absolute;top:calc(100% + 6px);left:12px;display:grid;gap:4px;justify-items:start;pointer-events:none;transform:skew(11deg);transform-origin:top left}
+#turbo:not([hidden]) + #poderes{margin-top:23px}
+#poderes b,#avisoBonus{background:#071426e8;border-radius:5px;padding:4px 8px;white-space:nowrap;font:italic 900 clamp(10px,1.2vw,14px) Arial,sans-serif;letter-spacing:.025em}
+#poderes b{border-left:3px solid currentColor}
+#nitro{color:#4cefff} #protecaoColete{color:#87bdff} #protecaoCabeca{color:#ffda6e} #forcaExtra{color:#ff8768}
+#avisoBonus{position:absolute;left:50%;transform:translateX(-50%);bottom:21%;color:white;padding:7px 12px;border-bottom:2px solid #50ffdf;pointer-events:none}
+@media(max-height:560px){
+  #poderes{grid-template-columns:auto auto;gap:3px}
+  #corrida:has(#poderes b:not([hidden])) .lado{top:51%}
+}
+@media(max-height:460px){#poderes{gap:2px}#poderes b{padding:2px 5px}#avisoBonus{bottom:26%}}

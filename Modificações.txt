@@ -1,21 +1,51 @@
-Resumo das alterações — Rodovia Brutal Família (NextGen Graphics Remaster · v2 High-Poly Pilotos)
+Resumo das alterações — Rodovia Brutal Família (NextGen Remaster + Atualização de Realismo v50)
 
 Data: 23/12/2026
-Pasta de publicação (GitHub Pages): GITHUB/RODOVIA/ (136 arquivos, 62,02 MB, 0 FBXs)
+Pasta de publicação (GitHub Pages): GITHUB/RODOVIA/ (163 arquivos, 64,52 MB, 0 FBXs)
 Backup original salvo em: _backup_original/
 
-1. Revisão v2 dos 24 personagens familiares (alta contagem poligonal + proteção de roupas e rostos):
-   - Pipeline Blender 5.3 atualizado com proteção de 100% das costuras UV (seams_from_islands peso 1.0) + detecção automática de contraste/estampas no atlas 4K (preservando listras como a camisa do Flamengo do Artur, escudos, logos, estampas florais, meias, óculos e traços faciais).
-   - Modelos HD (assets/pilotos/*.glb): ~39.480 triângulos + texturas 2048x2048 (2K JPEG q=92) + Draco (texcoord 14 bits).
-   - Modelos LOD (assets/pilotos/lod/*.glb): 15.039 a 28.282 triângulos + texturas 1024x1024 (1K JPEG q=88) + Draco.
-   - Distâncias de detalhamento HD ampliadas em js/personagem.js (?v=33): Médio 11 m, Alto 24 m, Ultra 38 m.
-   - Correção do Specular IOR Level (removendo o brilho plástico 2.0 dos FBXs) e adição de filtragem anisotrópica adaptativa (2x–16x) em js/materiais.js (?v=33).
+=== ATUALIZAÇÃO DE REALISMO, FÍSICA, COMBATE E JOGABILIDADE (?v=50) ===
 
-2. Motor gráfico NextGen migrado e adaptado:
-   - Novos módulos: js/qualidade.js, js/materiais.js, js/tempo.js, js/defensa.js, js/estudio.js, js/sombras.js, js/movimento.js, js/posprocessamento.js, js/particulas.js, js/carros.js, js/entorno.js.
-   - Módulos integrados preservando 100% da Família: js/ceu.js, js/formas.js, js/armas.js, js/estrada.js, js/moto.js, js/personagem.js, js/ragdoll.js, js/rivais.js, js/combate.js, js/ui.js, js/main.js, index.html, style.css.
-   - Preservados sem alteração: js/config.js (24 FAMILIA, 21 MOTOS incl. Honda Biz e Patinete), js/audio.js, js/placar.js (?aba=Familia), js/controles.js.
+1. Modo Gore opcional — REGRA ESPECIAL DA FAMÍLIA (OFF por padrão):
+   - Botão #gorePausa no menu de pausa ("Modo Gore (Sangue/Desmembramento): OFF / ON").
+   - Chave exclusiva no localStorage: rodoviaMortal.gore.
+   - Sem preferência, valor inválido ou localStorage indisponível -> inicia SEMPRE em OFF.
+   - Em OFF: ragdoll normal, sem sangue, sem manchas, sem respingos, sem desmembramento e sem óleo.
+   - Desligar durante a partida limpa imediatamente efeitos e manchas e restaura membros.
 
-3. Validação v2:
-   - node --check em todos os 26 módulos JS: 0 erros.
-   - Chrome WebGL 2.0: 0 erros JS, gl.getError() === 0, 24 pilotos carregados com 0 falhas, 118–120 FPS nos 4 perfis.
+2. Desmembramento progressivo e 24 pacotes de membros (Blender 5.3):
+   - Script ferramentas/membros.py gerou 24 arquivos em assets/membros/*.glb (5,34 MB total, 9 partes cada, ~256 px, tampas "Corte").
+   - js/ragdoll.js: desmembramento progressivo por velocidade relativa (nunca direto por golpes de combate), colisões secundárias (>14 m/s), 2 colisores reutilizáveis de carros por ragdoll, máx. 3 ragdolls simultâneos, remoção segura no postStep.
+   - Marcelo Robô e Mussi não constam na lista FAMILIA (24 membros), mantendo corpo.robo = false.
+
+3. Sangue arcade e manchas em roupas (js/efeitos.js, js/personagem.js):
+   - Pool de 120 gotas InstancedMesh, 35 manchas no asfalto e sobreposição CSS #respingos nas bordas.
+   - Shader prepararRoupa aplica manchas de sangue em pilotos próximos (raio 3,5 m), limpas no reinício ou ao desligar Gore.
+
+4. Combate e controles (js/controles.js, js/personagem.js, js/armas.js, js/main.js):
+   - Adicionados vírgula (Comma), ponto (Period) e botões esquerdo/direito do mouse (toque: soco; segurar ~200 ms: chute; armado: arma). Z/X preservados. contextmenu bloqueado apenas na corrida.
+   - Removidos todos os rastros/arcos coloridos de golpes (criarRastro()).
+   - Nova animação lateral de chute (elevação de quadril até 25,5 cm * proporção, desativado no Patinete).
+   - Novos modelos 3D das armas (bastão, pé de cabra, chave inglesa, caibro), empunhadura corrigida e animação horizontal sobre o guidão com inércia.
+
+5. Rodovia de 4 faixas, trânsito inteligente e boosters:
+   - js/config.js, js/estrada.js, js/transito.js, js/carros.js: 4 faixas (2 ida + 2 contramão desde o Nível 1), desvio de rampas a 100 m, setas, troca de faixa a 60 m, frenagem em fila (9 m) e liberação sequencial.
+   - js/bonus.js, js/moto.js, js/ui.js: Velocidade (+35%, 5 s), Colete (3 golpes), Reparo (máx. 2/nível, 1 por metade, teto 3, para após 35 km), Capacete (1 colisão + 1,6 s imunidade, exclusivo com Colete), Adrenalina (+50% dano, 8 s).
+
+6. Asfalto seco/molhado com poças e áudio sem 404:
+   - js/materiais.js, js/posprocessamento.js: zero reflexo de veículos no asfalto seco em todas as qualidades; chuva escurece o asfalto e cria poças orgânicas refletivas que secam gradualmente.
+   - js/audio.js: registro mp3Disponiveis = new Set([]) elimina requisições 404 de MP3s opcionais ausentes mantendo fallback sintetizado e chaves da família.
+
+7. Cache e importmap atualizados para ?v=50 em index.html.
+   - Preservados: .nojekyll, js/placar.js (?aba=Familia), assets/rodovia-brutal.svg, 24 FAMILIA, 21 MOTOS e pilotos v2 High-Poly (assets/pilotos/ + assets/pilotos/lod/).
+
+8. Validação (?v=50):
+   - node --check nos 29 módulos JS: 0 erros.
+   - Chrome WebGL 2.0 (RTX 3080 Ti, 1280x720): 0 erros JS, 0 exceções, 0 HTTP 404, gl.getError() === 0, 24 pilotos + 21 motos com 0 falhas, placar online com 10 registros.
+   - FPS medido: Baixo 120,1 | Médio 120,3 | Alto 120,5 | Ultra 110,9.
+
+=== HISTÓRICO ANTERIOR (Remasterização v2 High-Poly Pilotos) ===
+- Pipeline Blender 5.3 com proteção de costuras UV (peso 1.0) + contraste do atlas 4K.
+- HD (assets/pilotos/*.glb): ~39.480 tris, 2K JPEG q=92, Draco.
+- LOD (assets/pilotos/lod/*.glb): 15.039–28.282 tris, 1K JPEG q=88, Draco.
+- Novos módulos gráficos NextGen migrados: qualidade.js, materiais.js, tempo.js, defensa.js, estudio.js, sombras.js, movimento.js, posprocessamento.js, particulas.js, carros.js, entorno.js.

@@ -139,11 +139,29 @@ function cadeia(pai, primeiro, segundo, fim, ponta, sinal, referencia, clavicula
     for (const angulo of [.42,1.38,2.22]) {
       if (!osso) break;
       paiDedo = junta(osso,paiDedo);
-      dedos.push({ juntaDedo:paiDedo, angulo });
+      dedos.push({ juntaDedo:paiDedo, angulo, base:osso===dedo });
       osso = osso.children.find(filho => filho.isBone);
     }
   }
-  function resolver(alvo, direcao, fechar = 0) {
+  // A palma vai do pulso à média dos nós dos dedos. Nos modelos com
+  // dedos unidos, a cadeia do indicador representa toda a mão.
+  const palma=new V(), transversal=new V(0,0,-1);
+  const bases=dedos.filter(d=>d.base).sort((a,b)=>a.juntaDedo.origem.z-b.juntaDedo.origem.z);
+  for(const d of bases)palma.add(d.juntaDedo.origem).sub(c.origem);
+  if(bases.length)palma.divideScalar(bases.length);
+  const comprimentoPalma=palma.length();
+  if(comprimentoPalma)palma.normalize();
+  else palma.copy(eixoFinal||new V(sinal,0,0));
+  if(bases.length>1)transversal.subVectors(bases[0].juntaDedo.origem,bases.at(-1).juntaDedo.origem);
+  transversal.addScaledVector(palma,-transversal.dot(palma)).normalize();
+  const eixoCabo=transversal.clone().multiplyScalar(sinal);
+  const normal=new V().crossVectors(eixoCabo,palma);
+  const basePalma=new Q().setFromRotationMatrix(new T.Matrix4().makeBasis(eixoCabo,palma,normal)).invert();
+  const pega=new V(0,-.55,-.835).normalize();
+  const alinhar=new Q().setFromAxisAngle(new V(1,0,0),Math.atan2(pega.z,pega.y)).multiply(basePalma);
+  const centro=pega.clone().multiplyScalar(T.MathUtils.clamp(comprimentoPalma*.89,.072,.145))
+    .addScaledVector(new V(0,-pega.z,pega.y),.042);
+  function resolver(alvo, direcao, fechar = 0, punho=null,livre=1) {
     posicionar(alvo);
     eixo.subVectors(alvo,a.pos);
     const d = T.MathUtils.clamp(eixo.length(),Math.abs(l1-l2)+.001,l1+l2-.0001);
@@ -159,11 +177,24 @@ function cadeia(pai, primeiro, segundo, fim, ponta, sinal, referencia, clavicula
     b.giro.setFromUnitVectors(bc,segmento.normalize());
     b.aplicar();
     c.posicionar();
-    if (eixoFinal) c.giro.setFromUnitVectors(eixoFinal,direcao.normalize());
+    if(punho){
+      // Gira mão e cabo juntos para evitar uma dobra brusca no pulso.
+      eixo.copy(pega).applyQuaternion(punho);
+      segmento.subVectors(c.pos,b.pos).normalize();
+      const angulo=eixo.angleTo(segmento);
+      if(angulo>.72){
+        dobra.crossVectors(eixo,segmento).normalize();
+        ajuste.setFromAxisAngle(dobra,livre*Math.min(.59,angulo-.72));
+        punho.premultiply(ajuste);
+      }
+      c.giro.copy(punho).multiply(alinhar);
+    }
+    else if (eixoFinal) c.giro.setFromUnitVectors(eixoFinal,direcao.normalize());
     else c.giro.copy(b.giro);
     c.aplicar();
     if (dedos.length) {
-      eixo.set(direcao.z,0,-direcao.x).normalize();
+      if(punho)eixo.set(1,0,0).applyQuaternion(punho);
+      else eixo.set(direcao.z,0,-direcao.x).normalize();
       for (const {juntaDedo,angulo} of dedos) {
         juntaDedo.giro.setFromAxisAngle(eixo,angulo*fechar).multiply(c.giro);
         juntaDedo.aplicar();
@@ -171,21 +202,7 @@ function cadeia(pai, primeiro, segundo, fim, ponta, sinal, referencia, clavicula
     }
     return c.pos;
   }
-  return { resolver, posicionar, inicio:a, extremidade:c, comprimento:l1+l2, tamanho };
-}
-
-function criarRastro() {
-  const grupo = new T.Group();
-  for (let i=0; i<3; i++) {
-    const r = 1.06-i*.123;
-    const arco = new T.Mesh(new T.RingGeometry(r-.074,r,24,1,-1.08+i*.13,1.08-i*.13),
-      new T.MeshBasicMaterial({color:[0xfffae0,0xffbc26,0xff6015][i],
-        side:T.DoubleSide, transparent:true, depthWrite:false}));
-    arco.rotation.x = Math.PI/2+.41;
-    grupo.add(arco);
-  }
-  grupo.visible = false;
-  return grupo;
+  return { resolver, posicionar, centro, inicio:a, extremidade:c, comprimento:l1+l2, tamanho };
 }
 
 function preparar(modelo, ossos, alturaMetros) {
@@ -247,8 +264,8 @@ async function carregarModelo(arquivo,rival){
   if(!base)throw new Error('Piloto indisponível: '+arquivo);
   const modelo=clone(base.scene);
   const malha=malhaDoPiloto(modelo);
-  // Cada rival troca o seu atlas sem alterar o material no cache do GLB.
-  if(rival && malha)malha.material=malha.material.clone();
+  // Cada piloto clona o material para isolar manchas de roupa e troca de atlas no LOD.
+  if(malha)malha.material=malha.material.clone();
   const reduzida=malha?.geometry,mapaBase=malha?.material.map;
   let iniciado=false,detalhada=null,emHD=false;
   const distancias=[0,11,24,38];
@@ -343,11 +360,97 @@ function criarApoios(banco,partes) {
   return apoios;
 }
 
+// Uma máscara compartilhada. As coordenadas de repouso acompanham os ossos
+// e independem do atlas escolhido pelo nível de detalhe do piloto.
+let padraoGotas;
+function prepararRoupa(malha,corpo){
+  if(!malha)return;
+  if(!padraoGotas){
+    const tela=document.createElement('canvas');
+    tela.width=tela.height=256;
+    const ctx=tela.getContext('2d');
+    ctx.fillStyle='white';
+    for(let i=0;i<32;i++){
+      const x=Math.random()*256,y=Math.random()*256;
+      for(let j=0;j<18;j++){
+        const r=j===0?6+Math.random()*7:1+Math.random()*3;
+        ctx.beginPath();
+        ctx.ellipse(x+(Math.random()-.5)*42,y+(Math.random()-.5)*56,r,r*1.4,.32,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+    padraoGotas=new T.CanvasTexture(tela);
+    padraoGotas.wrapS=padraoGotas.wrapT=T.RepeatWrapping;
+  }
+  corpo.residuos=new T.Vector2();
+  const mat=malha.material,anterior=mat.onBeforeCompile;
+  malha.geometry.computeBoundingBox();
+  const box=malha.geometry.boundingBox;
+  const medidas=new T.Vector3(box.min.y,1/(box.max.y-box.min.y),Math.random());
+  mat.customProgramCacheKey=()=>'roupa-familia';
+  mat.onBeforeCompile=function(s,render){
+    anterior.call(this,s,render);
+    s.uniforms.residuos={value:corpo.residuos};
+    s.uniforms.medidas={value:medidas};
+    s.uniforms.padraoGotas={value:padraoGotas};
+    s.vertexShader='uniform vec3 medidas; varying vec3 roupa;\n'+s.vertexShader.replace(
+      '#include <begin_vertex>',`#include <begin_vertex>
+      roupa=vec3(position.x*medidas.y+medidas.z,(position.y-medidas.x)*medidas.y,position.z*medidas.y);`);
+    s.fragmentShader='uniform vec2 residuos; uniform sampler2D padraoGotas; varying vec3 roupa;\n'+s.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+      if(residuos.x+residuos.y>0.0){
+        float tecidoLimite=smoothstep(.16,.32,roupa.y)*(1.-smoothstep(.76,.81,roupa.y));
+        vec2 uvGota=vec2(roupa.x+roupa.z*.55,roupa.y)*2.65;
+        float sangue=texture2D(padraoGotas,uvGota).a;
+        float oleo=texture2D(padraoGotas,uvGota.yx+.37).a;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.002,.003),tecidoLimite*sangue*sqrt(residuos.x));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.002,.003,.005),tecidoLimite*oleo*sqrt(residuos.y));
+      }`);
+  };
+}
+
 export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
   const {modelo,detalhe} = await carregarModelo(arquivo,rival);
   const o = localizarOssos(modelo);
+  modelo.updateMatrixWorld(true);
+  const pecas = new Map();
+  function registrar(osso,nome){
+    pecas.set(osso,{nome,inversa:osso.getWorldQuaternion(new Q()).invert()});
+  }
+  registrar(o.cabeca,'Head');
+  for(const m of o.membros){
+    const lado=m.sinal<0?'Left':'Right';
+    registrar(m.braco,lado+'Arm');
+    registrar(m.antebraco,lado+'ForeArm');
+    registrar(m.coxa,lado+'UpLeg');
+    registrar(m.canela,lado+'Leg');
+  }
+  const escalaOriginal=modelo.scale.x;
   const alturaMetros = FAMILIA.find(a=>a.arquivoGlb===arquivo).alturaCm/100;
   const corpo = preparar(modelo,o,alturaMetros);
+  corpo.robo=false;
+  prepararRoupa(malhaDoPiloto(modelo),corpo);
+  const escalaPeca=modelo.scale.x/escalaOriginal;
+  corpo.pecasPiloto=pecas;
+  const limpo=arquivo.split('?')[0];
+  obter(limpo.replace('/personagens/','/membros/')+'?v=50').then(g=>{
+    if(!g)return;
+    for(const parte of pecas.values()){
+      const original=g.scene.getObjectByName(parte.nome);
+      if(!original)continue;
+      const visual=parte.visual=original.clone();
+      visual.scale.setScalar(escalaPeca);
+      visual.traverse(m=>{
+        if(!m.isMesh)return;
+        m.material.metalness=0;
+        m.material.roughness=.84;
+        if(m.material.map){
+          m.material.emissiveMap=m.material.map;
+          m.material.emissive.setScalar(.055);
+        }
+      });
+    }
+  });
   const proporcao = alturaMetros/1.78;
   const quadril = junta(o.quadril);
   const coluna = junta(o.coluna,quadril);
@@ -382,8 +485,8 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
       manopla:lados?.[i].mao.clone(), pedal:lados?.[i].pe.clone()
     };
   });
-  function inclinarTronco(flexao,torcao,inclinar) {
-    quadril.girar(rad(pose.quadril),0,0);
+  function inclinarTronco(flexao,torcao,inclinar,abrir=0) {
+    quadril.girar(rad(pose.quadril),abrir*.24,abrir*.22);
     coluna.girar(flexao*.78,torcao*.42,inclinar*.55);
     meio?.girar(flexao*.91,torcao*.72,inclinar*.76);
     peito?.girar(flexao,torcao,inclinar);
@@ -444,17 +547,14 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
     }
     while (balanco > 0 && !(apoia(1) && apoia(-1))) balanco = Math.max(0,balanco-.1);
   }
-  const rastro = criarRastro();
   let particulas;
   const armas = new Map();
   const ponto = new V(), inversaMao = new Q(), orientacao = new Q();
   let arma = null, ladoArma = 1;
-  corpo.add(rastro);
 
   function equipar(tipo,coletou=true) {
     arma?.removeFromParent();
     arma = null;
-    rastro.visible = false;
     if (!tipo) return;
     if (coletou) particulas ??= criarParticulas(cena);
     if (!armas.has(tipo)) armas.set(tipo,criarArma(tipo));
@@ -470,27 +570,28 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
 
   // Compensa a orientação de repouso e a escala do GLB. O cabo é filho
   // direto do osso e permanece na palma mesmo com a moto inclinada.
-  function empunhar(parte, intensidade, angulo) {
+  function empunhar(parte) {
     const {mao,braco,escalaMao,s} = parte;
     if (arma.parent !== mao) mao.add(arma);
     const juntaMao = braco.extremidade;
     inversaMao.copy(juntaMao.giro).multiply(juntaMao.base).invert();
-    const tamanho = T.MathUtils.lerp(1,alcance,intensidade);
-    const inclinacao = T.MathUtils.lerp(.99,-.1,intensidade);
-    orientacao.setFromEuler(euler.set(0,-s*angulo,s*inclinacao,'YXZ'));
+    const tamanho = Math.max(.88,alcance);
     arma.quaternion.copy(inversaMao).multiply(orientacao);
-    const pega = .077*proporcao;
-    arma.position.copy(direcao).multiplyScalar(pega/escalaMao).applyQuaternion(inversaMao);
-    arma.scale.set(s*tamanho,1,tamanho).divideScalar(escalaMao);
+    arma.position.copy(braco.centro).applyQuaternion(orientacao).applyQuaternion(inversaMao).divideScalar(escalaMao);
+    arma.scale.set(s*tamanho,tamanho,tamanho).divideScalar(escalaMao);
     arma.visible = !queda;
-    if (intensidade > 0) {
-      rastro.position.copy(juntaMao.pos).addScaledVector(direcao,pega);
-      rastro.quaternion.copy(orientacao);
-      rastro.scale.set(s*tamanho,1,tamanho);
-    }
   }
   const alvo = new V(), direcao = new V(), destino = new V();
-  const euler = new T.Euler();
+  // A ponta cruza o guidão para dentro. O centro do cabo fica sobre a
+  // manopla, com uma pequena folga para a mão que continua pilotando.
+  const repouso=new Q().setFromEuler(new T.Euler(.58,0,Math.PI,'ZXY'));
+  const erguida=new Q(), arcoArma=new Q(), euler=new T.Euler();
+  for(const p of partes){
+    const apoio=lados ? lados[p.s<0?0:1].mao.clone().sub(offset) : p.pulso.clone();
+    apoio.y+=.052*proporcao;
+    apoio.z-=.034*proporcao;
+    p.apoioArma=apoio.sub(p.braco.centro.clone().applyQuaternion(repouso));
+  }
   let relogio=0, curva=0, queda=null, alcance=1;
 
   function montar() {
@@ -501,17 +602,30 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
     corpo.position.copy(offset);
     corpo.quaternion.identity();
     corpo.scale.setScalar(1);
-    rastro.visible=false;
     relogio=curva=0;
     // A cinemática de pilotagem reescreve todas as juntas simuladas.
     atualizar(0,0,null);
   }
   function cair(fisica,evento) {
     if (queda) return;
-    rastro.visible=false;
     particulas?.limpar();
     if (arma) arma.visible=false;
     queda=fisica.ativar(corpo,o,evento);
+  }
+
+  // No espaço do quadril os apoios fixos andam no sentido oposto ao corpo.
+  // Limita a subida pela distância que o pé de apoio e as mãos alcançam.
+  const eixoX = new V(1,0,0);
+  const deslocamento = new V(), apoio = new V(), calcanhar = new V(), ponta = new V();
+  function limitarSubida(cadeia,ponto) {
+    alvo.copy(ponto).sub(deslocamento);
+    apoio.subVectors(cadeia.posicionar(alvo),ponto);
+    const dx=apoio.x+deslocamento.x, dz=apoio.z+deslocamento.z;
+    const margem=(cadeia.comprimento*.998)**2-dx*dx-dz*dz;
+    if (apoio.y+deslocamento.y>0) {
+      const limite=Math.sqrt(Math.max(0,margem))-apoio.y;
+      deslocamento.y=Math.min(deslocamento.y,Math.max(0,limite));
+    }
   }
 
   function atualizar(dt,inclinacao,ataque) {
@@ -525,58 +639,92 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
     curva = T.MathUtils.damp(curva,inclinacao,9,dt);
     const golpe = suavizar(fase/.36)*suavizar((1-fase)/.44);
     const vibracao = .009*Math.sin(relogio*31) + .013*Math.sin(relogio*4);
-    // Guidões largos deixam menos folga para deslocar o peito nas curvas.
-    const inclinar = curva*(ficha?.categoria === 'vespa' ? .13 : .18) + vibracao - lado*golpe*.16*balanco;
-    const flexao = rad(tronco) + vibracao;
-    const torcao = lado*golpe*(chute ? .13 : soco ? -.27 : -.36)*balanco;
-    inclinarTronco(flexao,torcao,inclinar);
-    pescoco?.girar(flexao*.42,torcao,inclinar);
-    cabeca.girar(rad(pose.cabeca)+vibracao*1.5,torcao*1.36,inclinar*.55);
-    rastro.visible = false;
+    // Primeiro sobe no pedal, depois abre o quadril. A extensão coincide
+    // com o intervalo de contato (.32 a .61) e termina antes de sentar.
+    const subir = chute && !emPe ? suavizar(fase/.32)*suavizar((1-fase)/.33) : 0;
+    const abrir = chute ? suavizar((fase-.035)/.26)*suavizar((.93-fase)/.29) : 0;
+    const estender = chute ? suavizar((fase-.15)/.23)*suavizar((.81-fase)/.23) : 0;
+    // O ombro inicia o giro, o cotovelo abre e o pulso acompanha por último.
+    const armado=tipo==='arma' && arma;
+    const pesado=ataque?.arma==='chave'||ataque?.arma==='caibro';
+    const prepararGolpe=armado ? suavizar(fase/.19)*suavizar((.46-fase)/.27) : 0;
+    const varrer=armado ? suavizar((fase-.10)/.31)*suavizar((.83-fase)/.28) : 0;
+    const seguir=armado ? suavizar((fase-.38)/.28)*suavizar((1-fase)/.34) : 0;
+    const inclinar = curva*(ficha?.categoria === 'vespa' ? .13 : .18) + vibracao
+      + lado*(chute ? .22*abrir : armado ? (.08*prepararGolpe-.18*varrer-.09*seguir)*balanco : -golpe*.16*balanco);
+    const flexao = rad(tronco) + vibracao - subir*rad(tronco < -45 ? 5 : 13);
+    const torcao = lado*(chute ? -.15*abrir : armado ? (.28*prepararGolpe-.08*varrer-.31*seguir)*balanco : golpe*(soco ? -.27 : -.36)*balanco);
+    inclinarTronco(flexao,torcao,inclinar,lado*abrir);
+    pescoco?.girar(flexao*.42,torcao,inclinar*(1-.35*subir));
+    cabeca.girar(rad(pose.cabeca)+vibracao*1.5,torcao*1.36,inclinar*(.55-.35*subir));
+    deslocamento.set(0,0,0);
+    if (subir>0) {
+      const suporte=partes[lado===1 ? 0 : 1];
+      deslocamento.set(lado*(.082*estender-.035*subir)*proporcao,.255*subir*proporcao,-.115*subir*proporcao);
+      calcanhar.copy(suporte.tornozelo);
+      if (pose===POSTURAS.vespa) {
+        deslocamento.x=-lado*.045*subir*proporcao;
+        ponta.set(suporte.s*.1,-pose.bota,-1).setLength(suporte.perna.tamanho);
+        calcanhar.add(ponta);
+        ponta.applyAxisAngle(eixoX,-.68*subir);
+        calcanhar.sub(ponta);
+      }
+      limitarSubida(suporte.perna,calcanhar);
+      for (let i=0;i<2;i++) for (const p of partes) limitarSubida(p.braco,p.pulso);
+    }
+    corpo.position.copy(offset).add(deslocamento);
 
     for (const parte of partes) {
       const {s,perna,braco,pulso,tornozelo} = parte;
       const ataca = lado === s && golpe > 0;
       const segura = arma && ladoArma === s;
-      alvo.copy(tornozelo);
+      alvo.copy(tornozelo).sub(deslocamento);
       direcao.set(s*.1,-(pose.bota ?? .52),-1);
+      if (subir>0 && !ataca && pose===POSTURAS.vespa) {
+        alvo.copy(calcanhar).sub(deslocamento);
+        direcao.copy(ponta);
+      }
       if (chute && ataca) {
-        // Levanta o joelho antes de estender a perna e recolhe pelo mesmo arco.
-        const dobra = Math.sin(Math.PI*golpe);
-        alvo.lerp(destino.set(s*1.09,.013,-.105),golpe);
-        alvo.y += dobra*.14;
-        alvo.z -= dobra*.22;
-        direcao.lerp(destino.set(s,-.05,-.32),golpe);
+        const comprimento=perna.comprimento;
+        alvo.lerp(destino.set(s*.5,-.33,-.19).multiplyScalar(proporcao),abrir);
+        const anca=perna.posicionar(alvo);
+        destino.set(s*.986,-.12,-.07).multiplyScalar(comprimento).add(anca);
+        alvo.lerp(destino,estender);
+        direcao.lerp(destino.set(s*.22,.35,-1),abrir);
       }
-      const pe = perna.resolver(alvo,direcao);
-      alvo.copy(pulso);
+      perna.resolver(alvo,direcao);
+      alvo.copy(pulso).sub(deslocamento);
       direcao.set(s*.08,-.32,-1);
-      let angulo = .44;
+      let livre=0;
       if (segura) {
-        alvo.set(s*.53,.26,-.14).multiplyScalar(proporcao);
-        direcao.set(s*.66,.42,-.21);
-      }
-      if (ataca && !chute) {
+        const ombro=braco.posicionar(parte.apoioArma);
+        const levantar=armado ? suavizar(fase/.21)*suavizar((1-fase)/.19) : 0;
+        const avancar=armado ? suavizar((fase-.12)/.22)*suavizar((.89-fase)/.22) : 0;
+        const giro=suavizar((fase-.18)/.49);
+        const arco=-1.21+2.16*giro;
+        const raio=.76+.20*varrer;
+        alvo.copy(parte.apoioArma);
+        destino.set(s*.36,pesado ? .08 : .15,-.79).multiplyScalar(braco.comprimento).add(ombro);
+        alvo.lerp(destino,levantar);
+        destino.set(s*raio*Math.cos(arco),.14-.27*giro-.15*seguir,raio*Math.sin(arco));
+        alvo.lerp(destino.multiplyScalar(braco.comprimento).add(ombro),avancar);
+        const atraso=pesado ? .04 : .022;
+        const levantarPonta=armado ? suavizar((fase-.018)/.21)*suavizar((1-fase)/.15) : 0;
+        livre=armado ? suavizar((fase-.15)/.23)*suavizar((.85-fase)/.24) : 0;
+        const angulo=-1.39+2.55*suavizar((fase-.17-atraso)/.51);
+        const elevacao=.58-.36*varrer-.62*seguir;
+        erguida.setFromEuler(euler.set(-.55,s*1.55,s*.83,'YXZ'));
+        arcoArma.setFromEuler(euler.set(0,-s*angulo,s*elevacao,'YXZ'));
+        erguida.slerp(arcoArma,livre);
+        orientacao.copy(erguida).slerp(repouso,1-levantarPonta);
+      } else if (ataca && soco) {
         const ombro = braco.posicionar(pulso);
-        const arco = soco ? -.06 : -.95 + 1.85*suavizar((fase-.08)/.75);
-        angulo = T.MathUtils.lerp(angulo,arco,golpe);
-        destino.set(s*Math.cos(arco),soco ? .02 : -.16,Math.sin(arco));
+        destino.set(s*Math.cos(-.06),.02,Math.sin(-.06));
         alvo.lerp(destino.multiplyScalar(braco.comprimento*.986).add(ombro),golpe);
-        direcao.lerp(destino.set(s*Math.cos(arco),soco ? .02 : -.14,Math.sin(arco)),golpe);
+        direcao.lerp(destino.set(s*Math.cos(-.06),.02,Math.sin(-.06)),golpe);
       }
-      const mao = braco.resolver(alvo,direcao,soco && ataca ? 1+golpe*.62 : 1);
-      if (segura) empunhar(parte,ataca ? golpe : 0,angulo);
-      if (ataca && !segura) {
-        const tamanho = chute ? .52 : .31;
-        rastro.position.copy(chute ? pe : mao);
-        rastro.position.x -= s*(tamanho-(chute ? .37 : .2));
-        rastro.rotation.set(0,0,s*(chute ? .08 : .16));
-        rastro.scale.set(s*tamanho,tamanho,tamanho);
-      }
-      if (ataca) {
-        rastro.visible = golpe > .26;
-        for (const arco of rastro.children) arco.material.opacity = golpe*.93;
-      }
+      braco.resolver(alvo,direcao,segura ? 1.51 : soco && ataca ? 1+golpe*.62 : 1,segura ? orientacao : null,livre);
+      if (segura) empunhar(parte);
     }
   }
   function reiniciar() {
@@ -607,11 +755,8 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
       }
       corpo.removeFromParent();
       particulas?.descartar();
+      malhaDoPiloto(modelo)?.material.dispose();
       modelo.traverse(obj => obj.skeleton?.dispose());
-      for (const arco of rastro.children) {
-        arco.geometry.dispose();
-        arco.material.dispose();
-      }
     },
     enquadrar(aspecto) { alcance = T.MathUtils.clamp(aspecto*1.44,.5,1); } };
 }

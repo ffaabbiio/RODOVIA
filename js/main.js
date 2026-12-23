@@ -49,6 +49,23 @@ porId('totalPilotos').textContent = ' / '+FAMILIA.length;
 const padrao = FAMILIA.find(a => a.id===parametros.get('piloto')) ?? PERSONAGEM_PADRAO;
 const preferida = MOTOS.find(m => m.nome===parametros.get('moto')) ?? padrao.moto;
 const fisica = criarRagdolls(cena);
+const gorePausa=porId('gorePausa');
+const chaveGore='rodoviaMortal.gore';
+// REGRA DA FAMÍLIA: Modo Gore inicia SEMPRE desabilitado (OFF) por padrão.
+let gore=false;
+try { gore=localStorage.getItem(chaveGore)==='ON'; } catch { gore=false; }
+function aplicarGore(){
+  fisica.definirGore(gore);
+  gorePausa.setAttribute('aria-pressed',String(gore));
+  gorePausa.textContent='Modo Gore (Sangue/Desmembramento): '+(gore?'ON':'OFF');
+}
+gorePausa.onclick=()=>{
+  gore=!gore;
+  aplicarGore();
+  try { localStorage.setItem(chaveGore,gore?'ON':'OFF'); } catch {}
+  if(!gore)desenharPista();
+};
+aplicarGore();
 const combate = criarCombate(cena,fisica);
 const garagem = criarGaragem();
 clima.preparar(garagem.cena);
@@ -66,7 +83,7 @@ const ui = criarUI(padrao,preferida,{ abrir, montar, correr, pausar, continuar, 
 const controles = criarControles(tela,navegar,()=>estado===CORRIDA,modo=>{
   porId('touch').hidden = modo!=='toque';
   porId('dica').innerHTML = {
-    teclado:'<kbd>←</kbd><kbd>→</kbd> Pilotar <span></span> <kbd>Z</kbd><kbd>X</kbd> Atacar',
+    teclado:'<kbd>←</kbd><kbd>→</kbd> Pilotar <span></span> Atacar <kbd>Z X</kbd> ou <kbd>, .</kbd> ou mouse',
     toque:'', controle:'Analógico ou direcional <span></span> LB / RB para atacar'
   }[modo];
   ui.modo(modo);
@@ -125,6 +142,7 @@ function sair() {
   versao++;
   pendente=null;
   descartarPrevia();
+  fisica.registrar([]);
   rivais?.descartar();
   moto?.descartar();
   camera.fov=49;
@@ -193,6 +211,7 @@ async function correr() {
     montagem=pendente=null;
     garagem.limpar();
     cena.add(moto.raiz);
+    fisica.registrar([moto.banco.getObjectByName('Piloto'),...rivais.lista.map(r=>r.piloto.corpo)].filter(Boolean));
     repetir();
   } catch (erro) {
     console.error(erro);
@@ -216,7 +235,7 @@ function repetir() {
   contagem.hidden=false;
   poeira.limpar();rastro.limpar();
   combate.reiniciar();
-  moto.reiniciar();
+  moto.reiniciar(true);
   rivais.reiniciar();
   estrada.reiniciar();
   ui.nivel(estrada.nivel,false);
@@ -241,6 +260,7 @@ function avancarNivel() {
   const proximo=nivelEm(destino);
   usouAtalho=true;
   distancia=destino;
+  fisica.limpar();
   impacto=0;
   poeira.limpar();rastro.limpar();
   estrada.reiniciar(distancia,proximo);

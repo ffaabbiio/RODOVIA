@@ -126,7 +126,7 @@ export function criarCombate(cena,fisica) {
     r.piloto.cair(fisica,{tipo:motivo==='equilibrio'?r.tipoImpacto:motivo,
       lado,saida,velocidade:r.velocidade,credito,
       origemPista:{x:r.moto.raiz.position.x-r.x,y:r.moto.raiz.position.y},
-      carro:carro && {x:carro.x,z:s-carro.metros,velocidade:carro.velocidade}});
+      carro:carro && {origem:carro,x:carro.x,z:s-carro.metros,velocidade:carro.velocidade}});
     if (carro) r.velocidade=Math.max(4,carro.velocidade);
     r.moto.reiniciarSalto();
     ponto.copy(r.moto.raiz.position);
@@ -148,7 +148,7 @@ export function criarCombate(cena,fisica) {
     // contra obstáculos. Uma raspada de arma não elimina um piloto saudável.
     r.impulso = { tempo:0, duracao, derrubaNaColisao:chute,
       velocidade:golpe.lado*golpe.forca*(arma ? 4.15 : chute ? 9.25 : 7.6) };
-    r.vida = Math.max(0,r.vida-(arma?.dano ?? Math.round(27*golpe.forca)));
+    r.vida = Math.max(0,r.vida-(arma ? Math.round(arma.dano*(golpe.fator??1)) : Math.round(27*golpe.forca)));
     r.recuperacao = duracao+.06;
     r.semDano = r.aviso = r.emPar = 0;
     r.ataque = null;
@@ -265,7 +265,7 @@ export function criarCombate(cena,fisica) {
     faiscasRival.atualizar(dt);
     impacto.atualizar(dt);
     atraso = Math.max(0,atraso-dt);
-    if (moto.tempoQueda>=.21 && moto.tempoQueda<.88 && moto.tempoQueda%.21<dt) {
+    if (!moto.saidaLateral && moto.tempoQueda>=.21 && moto.tempoQueda<.88 && moto.tempoQueda%.21<dt) {
       faiscas.emitir(ponto.set(moto.raiz.position.x,.1,.4),0xffad29);
     }
     if (moto.raspou && !moto.caindo) {
@@ -279,7 +279,7 @@ export function criarCombate(cena,fisica) {
     for (const r of rivais) {
       if (r.queda) {
         const t=r.queda.tempo;
-        if (r.queda.bateuNoCarro && r.moto.raiz.visible && t>=.2 && t<.8 && t%.2<dt) {
+        if (!r.queda.saida && r.queda.bateuNoCarro && r.moto.raiz.visible && t>=.2 && t<.8 && t%.2<dt) {
           ponto.copy(r.moto.raiz.position);
           ponto.y+=.12;
           faiscasRival.emitir(ponto,0xffad29);

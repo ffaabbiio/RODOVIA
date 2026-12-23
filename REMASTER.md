@@ -1,66 +1,110 @@
-# Rodovia Brutal Família · Relatório da Remasterização NextGen (v2 High-Poly Pilotos)
+# Rodovia Brutal Família · Relatório da Remasterização NextGen e Atualização de Realismo
 
 [Créditos e licenças](CREDITOS.md) · [Histórico de modificações](Modificações.txt)
 
 ## Resumo da Entrega
 
-O **Rodovia Brutal Família** (`GITHUB/RODOVIA/`) foi remasterizado com o motor gráfico PBR, clima dinâmico, carros modernos, cenário procedural, estúdio 3D, guard-rails finitos (78 cm), pós-processamento HDR e personagens familiares reconstruídos em alta definição (**~39.480 triângulos + texturas 2K** no HD e **~15.040+ triângulos + texturas 1K** no LOD), preservando integralmente os rostos, roupas, estampas, listras e funcionalidades exclusivas da versão familiar.
+O **Rodovia Brutal Família** (`GITHUB/RODOVIA/`) reúne a remasterização gráfica NextGen (**pilotos v2 High-Poly 40k/2K + 15k/1K**) e a atualização completa de **realismo, física, combate, rodovia de 4 faixas, boosters, trânsito inteligente, asfalto seco/molhado com poças e Modo Gore opcional (OFF por padrão)**.
 
-- **Pasta de publicação (GitHub Pages)**: `GITHUB/RODOVIA/` (136 arquivos, **62,02 MB**, 0 arquivos `.fbx`).
-- **Projeto completo (workspace)**: **243 arquivos**, **324,75 MB** (inclui FBXs originais, backup `_backup_original/` e capturas comparativas em `comparacao/`).
-- **Backup de segurança**: `_backup_original/` criado antes das modificações. Os projetos originais em `F:\chatgpt\Rodovia Brutal Familia` e `F:\chatgpt\rodovia brutal nextgen` não foram alterados.
+- **Pasta de publicação (GitHub Pages)**: `GITHUB/RODOVIA/` (**163 arquivos**, **64,52 MB**, 0 arquivos `.fbx`).
+- **Projeto completo (workspace)**: **280 arquivos**, **323,62 MB** (inclui FBXs originais, backup `_backup_original/`, scripts Blender em `ferramentas/` e capturas em `comparacao/`).
+- **Preservados integralmente**: `.nojekyll`, `js/placar.js` (`?aba=Familia`), `assets/rodovia-brutal.svg`, 24 integrantes da `FAMILIA` (com alturas individuais), 21 `MOTOS` (incl. `Honda Biz` e `Patinete`), chaves de áudio/gráficos/clima/recorde exclusivas da família.
+- **Projetos de referência intactos**: `F:\chatgpt\Rodovia Brutal Familia` e `F:\chatgpt\rodovia brutal nextgen` não foram modificados. Nenhum `git push` foi executado.
 
-## Remasterização v2 dos 24 Personagens Familiares (Atenção Especial a Roupas e Rostos)
+> **Nota sobre identidade**: o arquivo original do projeto recebido trazia `<title>Rodovia Brutal</title>` e `assets/rodovia-brutal.svg`, que foram mantidos intactos. A chave exclusiva do Modo Gore é `rodoviaMortal.gore`.
 
-Na revisão v2, o pipeline de simplificação no Blender 5.3 foi reconstruído para preservar simultaneamente **roupas, estampas/listras e rostos**:
-1. **Proteção de 100% das costuras UV (`seams_from_islands` peso `1.0`)**: impede qualquer colapso de arestas entre ilhas UV distintas (eliminando deformações em camisas listradas como a do Flamengo do Artur, golas, mangas, bermudas, meias e armações de óculos).
-2. **Proteção automática por contraste de textura**: analisa gradientes RGB do atlas 4K original em cada aresta da malha, protegendo transições de listras, escudos, logotipos, estampas florais, olhos, sobrancelhas e lábios mesmo em superfícies planas.
-3. **Distribuição equilibrada entre rosto/mãos e vestuário** + correção do `Specular IOR Level` (`0.5` em vez do `2.0` exportado pelo FBX, eliminando brilho plástico na pele e tecido) + filtragem anisotrópica adaptativa (`2x` a `16x`).
+## Atualização de Realismo, Física, Combate e Jogabilidade (`?v=50`)
 
-- **Modelo HD (`assets/pilotos/`)**: **~39.480 triângulos**, textura JPEG **2048 × 2048 (2K, q=92)**, Draco (`texcoord_quantization=14`).
-- **Modelo LOD (`assets/pilotos/lod/`)**: **15.039 a 28.282 triângulos** (respeitando todas as costuras UV de vestidos/cabelos complexos), textura JPEG **1024 × 1024 (1K, q=88)**, Draco.
-- **Distâncias de detalhamento HD (`detalhe(d)`)**: Baixo (LOD 15k/1K), Médio (HD até **11 m**), Alto (HD até **24 m**), Ultra (HD até **38 m**), com histerese de +2 m e 100% de compatibilidade óssea confirmada nos 24 pares.
+1. **Novos controles de combate (`js/controles.js`, `js/main.js`)**
+   - Adicionados `Comma` (`,`) e botão esquerdo do mouse (esquerda), `Period` (`.`) e botão direito do mouse (direita).
+   - Toque rápido executa soco; segurar ~200 ms executa chute; armado executa o golpe da arma.
+   - `Z`/`X` preservados; `contextmenu` bloqueado apenas durante a corrida; limpeza de estado no `blur`/pausa/`mouseup`.
+2. **Modo Gore opcional — regra especial da família (`OFF` por padrão)**
+   - Chave `localStorage`: `rodoviaMortal.gore`.
+   - Sem chave, com valor inválido ou com `localStorage` indisponível, inicia obrigatoriamente em **`OFF`**.
+   - Só ativa quando o jogador escolhe explicitamente **`ON`** no menu de pausa (`#gorePausa`).
+   - Em `OFF`: ragdoll normal, sem sangue, sem manchas, sem respingos, sem desmembramento e todos os personagens inteiros.
+   - Desligar durante a partida limpa imediatamente efeitos ativos, roupas e restaura os membros.
+3. **Desmembramento progressivo e colisões secundárias (`js/ragdoll.js`)**
+   - Somente com Gore `ON` e nunca diretamente por golpes de combate.
+   - Faixas por velocidade relativa: `<120 km/h` (nenhum), `120–160` (1 junta; 85% em guard-rail), `160–210` (2), `210–260` (3, incl. cabeça), `>260` ou frontal na contramão ≥120 km/h (3–5, incl. cabeça).
+   - Colisões secundárias (`Math.abs(getImpactVelocityAlongNormal()) > 14 m/s`), filtrando laterais/teto dos carros (`Math.abs(ni.z) < 0.707`), 2 colisores reutilizáveis de carros por ragdoll, máximo de 3 ragdolls simultâneos e remoção adiada no `postStep`.
+4. **24 pacotes de membros realistas (`assets/membros/*.glb`, `5,34 MB`)**
+   - Gerados no Blender 5.3 por `ferramentas/membros.py`: 9 partes por personagem (`Head`, `Arm`, `ForeArm`, `UpLeg`, `Leg` esquerdo/direito), texturas 256 px, `Specular IOR Level = 0.5`, tampas `Corte` nas extremidades e UV/cores originais preservados.
+   - Marcelo Robô e Mussi não fazem parte da lista `FAMILIA` (24 integrantes), portanto `corpo.robo = false` e a regra de cabeça raspada do Mussi não foi aplicada a outros familiares.
+5. **Efeitos de sangue arcade e manchas em roupas (`js/efeitos.js`, `js/personagem.js`)**
+   - Pool de 120 gotas `InstancedMesh`, 35 manchas no asfalto e sobreposição CSS `#respingos` nas bordas.
+   - Roupas dos pilotos próximos (raio 3,5 m) recebem manchas via shader (`prepararRoupa`), limpas no reinício ou ao desligar o Gore.
+6. **Combate realista (`js/personagem.js`, `js/armas.js`)**
+   - Removidos todos os rastros/arcos coloridos de golpes (`criarRastro()`).
+   - Nova animação lateral de chute (elevação de quadril até `25,5 cm × proporção`, perna de apoio na pedaleira, desativado no `Patinete` em pé).
+   - Novos modelos 3D das armas (bastão torneado, pé de cabra curvo/bifurcado, chave inglesa forjada ajustável, caibro com veios de madeira), empunhadura corrigida e animação horizontal sobre o guidão com inércia para armas pesadas.
+7. **Rodovia de 4 faixas bidirecional e trânsito inteligente (`js/config.js`, `js/estrada.js`, `js/transito.js`, `js/carros.js`)**
+   - 2 faixas no sentido correto + 2 na contramão desde o Nível 1 (`3,85 m` por faixa, `15,4 m` totais), linha dupla amarela contínua, tracejadas brancas e bordas contínuas.
+   - Carros detectam rampas a 100 m, ligam seta, trocam de faixa aos 60 m se livre ou freiam formando fila (9 m) e liberam em sequência sem atravessar rampas.
+8. **Boosters e balanceamento (`js/bonus.js`, `js/moto.js`, `js/ui.js`)**
+   - Velocidade (+35%, 5 s), Colete (3 golpes), Reparo (+1 integridade, máx. 3, limite de **2 por nível** — 1 por metade, cessa após 35 km), Capacete (protege 1 colisão forte + 1,6 s de imunidade, **mutuamente exclusivo** com Colete), Adrenalina (+50% dano/força, 8 s).
+   - Indicadores compactos no HUD (`#poderes`, `#avisoBonus`).
+9. **Asfalto seco sem reflexos e poças dinâmicas (`js/materiais.js`, `js/posprocessamento.js`)**
+   - Pista seca com rugosidade alta `[0.79, 0.99]` e SSR desligado em todas as qualidades (zero reflexo de veículos no seco).
+   - Na chuva: escurecimento gradual, poças orgânicas procedurais alinhadas à estrada com reflexos do céu e veículos conforme qualidade, e secagem progressiva ao parar.
+10. **Áudio sem erros 404 (`js/audio.js`)**
+    - Registro `mp3Disponiveis = new Set([])` evita requisições a MP3s inexistentes (0 HTTP 404 no console), mantendo fallback sintetizado e chaves da família.
 
-| Personagem | Triângulos Orig. | HD (2K · 2048 px) | Tam. HD | LOD (1K · 1024 px) | Tam. LOD | Ossos | Compat. HD/LOD |
-|---|---:|---:|---:|---:|---:|---:|---|
-| Antonio | 301.298 | 39.480 | 692 KB | 15.040 | 280 KB | 33 | OK |
-| Artur | 228.172 | 39.480 | 802 KB | 15.040 | 303 KB | 33 | OK |
-| Caetano | 287.936 | 39.480 | 713 KB | 15.040 | 284 KB | 65 | OK |
-| Carlinda | 262.326 | 39.480 | 967 KB | 15.040 | 360 KB | 33 | OK |
-| Claudia | 348.444 | 39.480 | 704 KB | 15.492 | 332 KB | 41 | OK |
-| Daniel | 264.633 | 39.479 | 727 KB | 15.039 | 287 KB | 41 | OK |
-| Fabio | 330.650 | 39.480 | 869 KB | 15.040 | 333 KB | 41 | OK |
-| Heloisa | 277.454 | 39.480 | 733 KB | 15.040 | 311 KB | 65 | OK |
-| Isabela | 267.237 | 39.479 | 805 KB | 15.039 | 313 KB | 65 | OK |
-| Ivo | 278.742 | 39.480 | 786 KB | 15.040 | 303 KB | 41 | OK |
-| Joaquim | 266.791 | 39.479 | 689 KB | 15.039 | 272 KB | 41 | OK |
-| Livia | 309.354 | 39.480 | 779 KB | 15.040 | 337 KB | 65 | OK |
-| Manu | 378.982 | 39.480 | 880 KB | 17.764 | 405 KB | 41 | OK |
-| Marcos | 320.413 | 39.479 | 747 KB | 15.039 | 289 KB | 41 | OK |
-| Marilia | 378.313 | 39.480 | 959 KB | 28.282 | 489 KB | 65 | OK |
-| Maristela | 378.445 | 39.479 | 817 KB | 21.595 | 416 KB | 41 | OK |
-| Marlene | 257.166 | 39.480 | 769 KB | 15.040 | 300 KB | 41 | OK |
-| Patricia | 243.030 | 39.480 | 880 KB | 15.040 | 338 KB | 33 | OK |
-| Pedro | 274.538 | 39.480 | 750 KB | 15.040 | 302 KB | 65 | OK |
-| Rodrigo | 246.872 | 39.480 | 822 KB | 15.040 | 307 KB | 41 | OK |
-| Sidnei | 292.044 | 39.480 | 680 KB | 15.040 | 271 KB | 41 | OK |
-| Theo | 349.437 | 39.479 | 850 KB | 15.039 | 327 KB | 41 | OK |
-| Valentina | 287.961 | 39.479 | 686 KB | 15.039 | 276 KB | 41 | OK |
-| Yasmin | 301.822 | 39.480 | 787 KB | 15.040 | 311 KB | 41 | OK |
+## Remasterização v2 dos 24 Personagens Familiares (Mantida)
 
-## Medições de Desempenho (com Pilotos v2 High-Poly 40k/2K + 15k/1K)
+- **HD (`assets/pilotos/`, `18,45 MB`)**: ~39.480 triângulos, textura JPEG **2048 × 2048 (2K)**, Draco (`texcoord 14 bits`), proteção de 100% das costuras UV + contraste do atlas 4K.
+- **LOD (`assets/pilotos/lod/`, `7,56 MB`)**: 15.039–28.282 triângulos, textura JPEG **1024 × 1024 (1K)**, Draco.
+- **Membros (`assets/membros/`, `5,34 MB`)**: 24 arquivos de **209,0 KB a 263,0 KB** cada (9 partes por personagem).
+- **Distâncias HD (`detalhe(d)`)**: Baixo (LOD), Médio (11 m), Alto (24 m), Ultra (38 m).
 
-Ambiente medido: Google Chrome (WebGL 2.0, ANGLE D3D11, **NVIDIA GeForce RTX 3080 Ti**), janela **1280 × 720**, durante corrida ativa com os 24 pilotos carregados.
-
-| Perfil | Resolução interna | FPS médio | P95 do quadro | Heap JS |
+| Personagem | HD (2K) | LOD (1K) | Membros (9 pçs) | Ossos |
 |---|---:|---:|---:|---:|
-| Baixo | 1222 × 687 | **118,2** | 8,4 ms | 252,6 MB |
-| Médio | 1280 × 720 | **120,1** | 8,4 ms | 239,6 MB |
-| Alto | 1280 × 720 | **120,0** | 8,4 ms | 237,8 MB |
-| Ultra | 1280 × 720 | **120,0** | 8,4 ms | 256,7 MB |
+| Antonio | 39.480 tris (692 KB) | 15.040 tris (280 KB) | 229,1 KB | 33 |
+| Artur | 39.480 tris (802 KB) | 15.040 tris (303 KB) | 231,3 KB | 33 |
+| Caetano | 39.480 tris (713 KB) | 15.040 tris (284 KB) | 225,7 KB | 65 |
+| Carlinda | 39.480 tris (967 KB) | 15.040 tris (360 KB) | 235,9 KB | 33 |
+| Claudia | 39.480 tris (704 KB) | 15.492 tris (332 KB) | 212,3 KB | 41 |
+| Daniel | 39.479 tris (727 KB) | 15.039 tris (287 KB) | 221,6 KB | 41 |
+| Fabio | 39.480 tris (869 KB) | 15.040 tris (333 KB) | 234,7 KB | 41 |
+| Heloisa | 39.480 tris (733 KB) | 15.040 tris (311 KB) | 229,1 KB | 65 |
+| Isabela | 39.479 tris (805 KB) | 15.039 tris (313 KB) | 217,1 KB | 65 |
+| Ivo | 39.480 tris (786 KB) | 15.040 tris (303 KB) | 218,9 KB | 41 |
+| Joaquim | 39.479 tris (689 KB) | 15.039 tris (272 KB) | 223,7 KB | 41 |
+| Livia | 39.480 tris (779 KB) | 15.040 tris (337 KB) | 241,5 KB | 65 |
+| Manu | 39.480 tris (880 KB) | 17.764 tris (405 KB) | 240,1 KB | 41 |
+| Marcos | 39.479 tris (747 KB) | 15.039 tris (289 KB) | 215,4 KB | 41 |
+| Marilia | 39.480 tris (959 KB) | 28.282 tris (489 KB) | 263,0 KB | 65 |
+| Maristela | 39.479 tris (817 KB) | 21.595 tris (416 KB) | 248,9 KB | 41 |
+| Marlene | 39.480 tris (769 KB) | 15.040 tris (300 KB) | 215,7 KB | 41 |
+| Patricia | 39.480 tris (880 KB) | 15.040 tris (338 KB) | 232,9 KB | 33 |
+| Pedro | 39.480 tris (750 KB) | 15.040 tris (302 KB) | 229,7 KB | 65 |
+| Rodrigo | 39.480 tris (822 KB) | 15.040 tris (307 KB) | 218,9 KB | 41 |
+| Sidnei | 39.480 tris (680 KB) | 15.040 tris (271 KB) | 214,8 KB | 41 |
+| Theo | 39.479 tris (850 KB) | 15.039 tris (327 KB) | 230,7 KB | 41 |
+| Valentina | 39.479 tris (686 KB) | 15.039 tris (276 KB) | 225,7 KB | 41 |
+| Yasmin | 39.480 tris (787 KB) | 15.040 tris (311 KB) | 209,0 KB | 41 |
 
-- `gl.getError()`: **0 (NO_ERROR)** | Erros JS: **0** | 24 pilotos + 21 motos validados com **0 falhas**.
+## Testes Realizados e Desempenho Medido
+
+Ambiente: Google Chrome Headless (WebGL 2.0, ANGLE D3D11, **NVIDIA GeForce RTX 3080 Ti**), janela **1280 × 720**, durante corrida ativa com os novos sistemas (`?v=50`):
+
+| Perfil | FPS médio medido |
+|---|---:|
+| Baixo | **120,1 FPS** |
+| Médio | **120,3 FPS** |
+| Alto | **120,5 FPS** |
+| Ultra | **110,9 FPS** |
+
+- `node --check` em todos os **29 módulos JS**: **0 erros de sintaxe**.
+- Console JS: **0 erros** | Exceções: **0** | HTTP 404/erros: **0** | Falhas de rede: **0** | `gl.getError()`: **0**.
+- Garagem: ciclo completo dos **24 pilotos + 21 motos** com **0 falhas**.
+- Placar online (`?aba=Familia`): **10 registros carregados** sem enviar pontuações fictícias.
+- Modo Gore: validado `OFF` com `localStorage` limpo, `OFF` após reload com valor inválido (`INVALID_XYZ`), `ON` persistente após reload quando ativado voluntariamente, acidente 220 km/h intacto sem sangue em `OFF`, desmembramento + sangue + manchas em roupas + respingos em `ON`, e limpeza imediata ao desligar durante a partida.
+- Controles: `Comma`, `Period`, mouse esquerdo/direito, `contextmenu` prevenido na corrida e chute lateral desarmado validados visualmente (`comparacao/atualizacao/chute_limpo.png`).
+- Clima & pista: 4 faixas bidirecionais, asfalto seco sem reflexos de veículos, chuva com poças orgânicas refletindo veículos/motos/céu e transição para Nível 2 verificados visualmente (`comparacao/atualizacao/`).
 
 ## Limitações Técnicas e Testes Pendentes
 
-- Ainda precisam de teste em hardware físico: celulares Android (básico, intermediário e topo de linha), iPhone/iPad (Safari iOS), PCs com vídeo integrado e gamepads físicos.
+- Os valores de FPS acima foram medidos em PC gamer com RTX 3080 Ti; **ainda requerem testes físicos**: celulares Android (básico, intermediário e topo de linha), iPhone/iPad (Safari iOS), PCs com vídeo integrado, controles Touch reais e gamepads físicos.
+- O aviso benigno ANGLE D3D11 (`warning X3595` no loop SSR de `posprocessamento.js`) permanece igual ao projeto de referência NextGen e não gera erro WebGL (`NO_ERROR`).
