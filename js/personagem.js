@@ -17,6 +17,7 @@ export const AJUSTES = {
 
 // Vetores indicam a direção de dobra, espelhada para o lado esquerdo.
 export const POSTURAS = {
+  patinete:  { tronco:-8, quadril:-4, cabeca:1, cotovelo:[.62,-.9,.4], joelho:[.15,.1,-1], bota:.51 },
   esportiva: { tronco:-54, quadril:-21, cabeca:4, cotovelo:[.65,-.74,1], joelho:[.48,.16,-1], bota:.44 },
   motocross: { tronco:-24, quadril:-12, cabeca:2, cotovelo:[1.3,-.22,.76], joelho:[.44,.12,-1], bota:.32 },
   chopper:   { tronco:-7, quadril:-6, cabeca:0, cotovelo:[.48,-1,.44], joelho:[.54,.54,-1], bota:.21 },
@@ -319,6 +320,8 @@ export async function carregarPersonagem(arquivo, banco, cena) {
   const cabeca = junta(o.cabeca,pescoco || topo);
   const {modelo:ficha,lados} = banco.userData;
   const pose = ficha ? POSTURAS[ficha.categoria] : A;
+  const emPe = pose===POSTURAS.patinete;
+  if (emPe) banco.userData.regularGuidao(alturaMetros*.65);
   const offset = new V(...A.offsetPosicao);
   const partes = o.membros.map((m,i) => {
     const s = m.sinal;
@@ -332,7 +335,8 @@ export async function carregarPersonagem(arquivo, banco, cena) {
       const palma = T.MathUtils.clamp(braco.tamanho*.79,.062*proporcao,.11*proporcao);
       pulso.copy(lados[i].mao).add(new V(-s*.01,.028*proporcao,palma));
       tornozelo.copy(lados[i].pe);
-      if (pose===POSTURAS.vespa) tornozelo.add(new V(s*.012,perna.tamanho*.62,.072*proporcao));
+      if (emPe) tornozelo.add(new V(0,perna.tamanho*.61,perna.tamanho*.42));
+      else if (pose===POSTURAS.vespa) tornozelo.add(new V(s*.012,perna.tamanho*.62,.072*proporcao));
       else tornozelo.add(new V(s*.018,perna.tamanho*.4,perna.tamanho*.31));
     }
     return {
@@ -353,6 +357,16 @@ export async function carregarPersonagem(arquivo, banco, cena) {
     const avanco = T.MathUtils.clamp((1.65-alturaMetros)*.18,0,.09);
     offset.set(0, .106*perna.comprimento-perna.inicio.origem.y, -avanco);
     const giro = new Q().setFromAxisAngle(new V(1,0,0),rad(pose.quadril));
+    if (emPe) {
+      // O marcador Banco é a origem na plataforma. Calcula a altura do
+      // quadril pelas duas pernas, com os pés alternados e joelhos flexíveis.
+      offset.z=.068-avanco;
+      offset.y=Math.min(...partes.map(p=>{
+        const v=p.tornozelo.clone().sub(p.perna.inicio.origem.clone().applyQuaternion(giro));
+        const alcance=.93*p.perna.comprimento;
+        return v.y+Math.sqrt(Math.max(0,alcance**2-v.x**2-(v.z-offset.z)**2));
+      }));
+    }
     for (const p of partes) {
       p.pulso.sub(offset);
       p.tornozelo.sub(offset);

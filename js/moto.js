@@ -112,6 +112,18 @@ async function carregarMoto(modelo,banco) {
   }));
   banco.position.copy(assento);
   banco.userData = { modelo, lados };
+  if (modelo.categoria==='patinete') {
+    const coluna=ponto('Coluna'), guia=ponto('Guidao');
+    const altura=lados[0].mao.y;
+    // A base da coluna fica fixa na junção com o garfo.
+    banco.userData.regularGuidao = alvo => {
+      const delta=alvo-altura;
+      coluna.scale.y=1+delta/(altura+assento.y-.34);
+      coluna.position.y=.34*(1-coluna.scale.y);
+      guia.position.y=delta;
+      for (const lado of lados) lado.mao.y=alvo;
+    };
+  }
   return { casco, rodas };
 }
 
@@ -168,7 +180,7 @@ export async function criarMoto(cor = vermelho,modelo) {
   }
   chassi.add(casco,banco,simples);
   const contato = contatoBase.clone();
-  contato.position.z = .76;
+  contato.position.z = rodas[1].position.z;
   farolBase ??= coneFarol();
   const farol=farolBase.clone();
   farol.visible=false;
@@ -226,6 +238,7 @@ export async function criarMoto(cor = vermelho,modelo) {
     return aterrissou;
   }
   function simplificar(longe) {
+    if (modelo?.categoria==='patinete') return;
     simples.visible = longe;
     casco.visible = rodas[0].visible = rodas[1].visible = contato.visible = !longe;
   }

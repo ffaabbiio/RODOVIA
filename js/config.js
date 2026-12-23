@@ -56,7 +56,8 @@ export const MOTOS = [
   ['king', 'urbana'], ['mota', 'esportiva'], ['Moto-Cruiser', 'chopper', 5],
   ['vespa', 'vespa'], ['Police', 'urbana', -4], ['rx115', 'urbana'],
   ['shuriken', 'esportiva', 5], ['sport', 'urbana'], ['apocaliptica', 'chopper', -12],
-  ['velha', 'urbana'], ['dt', 'motocross'], ['ossada', 'chopper', -5], ['ya-1', 'urbana']
+  ['velha', 'urbana'], ['dt', 'motocross'], ['ossada', 'chopper', -5], ['ya-1', 'urbana'],
+  ['Honda Biz', 'urbana'], ['Patinete', 'patinete']
 ].map(([nome,categoria,ajusteTronco=0]) => ({
   nome, categoria, ajusteTronco, arquivo:'./Motos/Preparadas/'+nome+'.glb'
 }));
@@ -85,7 +86,8 @@ export const FAMILIA = [
   ['Valentina', 139, 0xfa59f2, .62, 1.02],
   ['Yasmin', 142, 0xff902b, .80, .99],
   ['Ivo', 175, 0x2495ed, .69, 1.01],
-  ['Marlene', 170, 0xdb4082, .73, 1.00]
+  ['Marlene', 170, 0xdb4082, .73, 1.00],
+  ['Carlinda', 167, 0x9c54cc, .65, 1.00]
 ].map(([nome,alturaCm,corMoto,agressividade,velocidade],i) => ({
   id:nome.toLowerCase(), nome, alturaCm, audioQueda:'./assets/sons/gritos/'+nome+'.mp3', arquivoGlb:'./assets/personagens/'+nome+'.glb?v=24',
   corMoto, agressividade, velocidade, moto:MOTOS[i%MOTOS.length]
