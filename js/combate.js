@@ -1,3 +1,4 @@
+import {saidaLateral} from './defensa.js';
 import * as som from './audio.js';
 import * as T from 'three';
 import { ARMAS, COMBATE, FISICA, LIMITE_TRILHO } from './config.js';
@@ -98,6 +99,7 @@ export function criarCombate(cena,fisica) {
   }
 
   function derrubar(r,motivo,s,estrada,carro=null,lado=r.ladoImpacto) {
+    const saida=saidaLateral(r.x,lado,motivo,r.velocidade);
     const credito=!carro || r.creditoCarro>0;
     if (credito) {
       derrubados++;
@@ -110,10 +112,10 @@ export function criarCombate(cena,fisica) {
         escalaMinima=carro ? .3 : .25;
         lenta=duracaoLenta=carro ? 1.18 : 1.38;
         tremor=1;
-        foco=r.x;
+        foco=r.x+(saida?lado*2.6:0);
       }
     }
-    r.queda = { tempo:0, lado:motivo==='trilho' ? -lado : lado,
+    r.queda = { tempo:0, lado, saida, inclinacao:r.moto.chassi.rotation.z,
       altura:r.moto.altura, bateuNoCarro:!!carro };
     r.ataque = r.impulso = null;
     r.aviso = 0;
@@ -122,7 +124,7 @@ export function criarCombate(cena,fisica) {
     if (credito && !jogadorCaindo) som.tempoAudio(escalaMinima);
     som.queda(r.amigo,motivo!=='equilibrio');
     r.piloto.cair(fisica,{tipo:motivo==='equilibrio'?r.tipoImpacto:motivo,
-      lado,velocidade:r.velocidade,credito,
+      lado,saida,velocidade:r.velocidade,credito,
       origemPista:{x:r.moto.raiz.position.x-r.x,y:r.moto.raiz.position.y},
       carro:carro && {x:carro.x,z:s-carro.metros,velocidade:carro.velocidade}});
     if (carro) r.velocidade=Math.max(4,carro.velocidade);

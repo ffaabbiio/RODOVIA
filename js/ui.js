@@ -1,3 +1,5 @@
+import {sombraDinamica} from './qualidade.js';
+import {montarEstudio} from './estudio.js';
 import { carregarPlacar, salvarRecorde, offline } from './placar.js';
 import * as T from 'three';
 import { FAMILIA, MOTOS } from './config.js';
@@ -257,37 +259,11 @@ export function criarGaragem() {
   recorte.position.set(2,2,-3);
   cena.add(holofote,recorte,new T.HemisphereLight(0xe9efff,0xab86a5,1.65));
 
-  // Iluminação pré-pintada da parede, sem sombras dinâmicas no celular.
-  const parede = document.createElement('canvas');
-  parede.width=parede.height=1024;
-  const ctx = parede.getContext('2d');
-  const halo = ctx.createRadialGradient(512,388,12,512,388,580);
-  halo.addColorStop(0,'#60789b'); halo.addColorStop(.6,'#202e4a'); halo.addColorStop(1,'#080c19');
-  ctx.fillStyle=halo; ctx.fillRect(0,0,1024,1024);
-  for (let i=0;i<1024;i+=16) {
-    ctx.fillStyle='#01072042';ctx.fillRect(0,i,1024,2);
-    ctx.fillStyle='#b2d5ff13';ctx.fillRect(0,i+2,1024,1);
-  }
-  for (const x of [304,720]) {
-    ctx.fillStyle='#0a1024';ctx.fillRect(x-16,0,32,1024);
-    ctx.shadowColor='#78ccff'; ctx.shadowBlur=24;ctx.fillStyle='#d2f6ff';
-    for(let y=42;y<768;y+=220) ctx.fillRect(x-4,y,8,186);
-    ctx.shadowBlur=0;
-  }
-  const textura = new T.CanvasTexture(parede);
-  textura.colorSpace=T.SRGBColorSpace;
-  const fundo = new T.Mesh(new T.PlaneGeometry(11,9),new T.MeshBasicMaterial({map:textura}));
-  fundo.position.set(0,1.3,-2.9);
-  const piso = new T.Mesh(new T.PlaneGeometry(80,20),new T.MeshPhongMaterial({color:0x121a30,shininess:22}));
-  piso.position.z=7.1;
-  piso.rotation.x=-Math.PI/2;
-  piso.position.y=-.22;
-  cena.add(fundo,piso);
-  cena.background=new T.Color(0x0a1020);
-  const base = new T.Mesh(new T.CylinderGeometry(1.74,1.83,.23,80),new T.MeshStandardMaterial({color:0x36435a,roughness:.53,metalness:.35}));
+  montarEstudio(cena,holofote);
+  const base = new T.Mesh(new T.CylinderGeometry(1.74,1.83,.23,80),new T.MeshStandardMaterial({color:0x343946,roughness:.235,metalness:.66}));
   base.position.y=-.116;
   const disco = new T.Group();
-  disco.add(base);
+  base.receiveShadow=true;disco.add(base);
   palco.add(disco);
   const luzes = formas();
   for (const [raio,altura,largura,cor] of [[1.72,.001,.018,0x9ae7ff],[1.79,-.104,.022,0x51baff],[1.49,.002,.009,0xffc542]]) {
@@ -315,7 +291,7 @@ export function criarGaragem() {
     camera.setViewOffset(w,h,(w-largura)/2,h/2-altura*(retrato ? .555 : .465),w,h);
   }
   return {
-    enquadrar,
+    cena,enquadrar,
     exibir(moto,personagem) {
       piloto=personagem;
       palco.add(moto.raiz);
@@ -324,9 +300,10 @@ export function criarGaragem() {
     },
     limpar() { piloto=null; },
     desenhar(render,dt) {
+      sombraDinamica(holofote,4);
       palco.rotation.y+=dt*.39;
       piloto?.atualizar(dt,0,null);
-      render.render(cena,camera);
+      render.desenhar(cena,camera,0,0,camera.position.z);
     }
   };
 }

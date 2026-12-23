@@ -1,3 +1,4 @@
+import {nivel} from './qualidade.js';
 import * as T from 'three';
 import { ARMAS } from './config.js';
 import { formas } from './formas.js';
@@ -64,8 +65,8 @@ function construir(tipo) {
     default: throw new Error('Arma desconhecida: '+tipo);
   }
   const metal = tipo==='chave' || tipo==='cabra';
-  const modelo = f.malha(new T.MeshPhongMaterial({
-    vertexColors:true, specular:metal ? 0xd5e6ff : 0x432b17, shininess:metal ? 48 : 12
+  const modelo = f.malha(new T.MeshStandardMaterial({
+    vertexColors:true, metalness:metal?.8:.04, roughness:metal?.29:.71
   }));
   modelo.name = ARMAS[tipo].nome;
   return modelo;
@@ -138,7 +139,7 @@ export function criarColetavel() {
 // Um lote de fragmentos reutilizado para coleta e quebra. As posições
 // são calculadas a partir da origem do evento, sem criar objetos por quadro.
 export function criarParticulas(cena) {
-  const total = 22;
+  const total = 46;
   const lote = new T.InstancedMesh(new T.BoxGeometry(1,1,1),
     new T.MeshBasicMaterial(),total);
   lote.visible = false;
@@ -147,9 +148,10 @@ export function criarParticulas(cena) {
   const centro = new T.Vector3(), peca = new T.Object3D(), tinta = new T.Color();
   let idade = 0;
   function emitir(pos,cor) {
+    lote.count=[12,22,32,46][nivel];
     centro.copy(pos);
     idade = 0;
-    for (let i=0;i<total;i++) lote.setColorAt(i,tinta.setHex(i%3 ? cor : 0xfff5cb));
+    for (let i=0;i<lote.count;i++) lote.setColorAt(i,tinta.setHex(i%3 ? cor : 0xfff5cb).multiplyScalar(3.5));
     lote.instanceColor.needsUpdate = true;
     lote.visible = true;
     atualizar(0);
@@ -159,12 +161,12 @@ export function criarParticulas(cena) {
     idade += dt;
     const escala = Math.max(0,1-idade/.48);
     if (!escala) { lote.visible = false; return; }
-    for (let i=0;i<total;i++) {
+    for (let i=0;i<lote.count;i++) {
       const a = i*2.4, r = idade*(1.5+i%5);
       peca.position.set(centro.x+r*Math.cos(a), centro.y+idade*(i%7-1-7*idade),
         centro.z+r*Math.sin(a)+idade*1.8);
       peca.rotation.set(a+idade*8,a,idade*14);
-      peca.scale.set(.05*escala,.156*escala,.042*escala);
+      peca.scale.set(.024*escala,.032*escala,(.1+.022*(i%7))*escala);
       peca.updateMatrix();
       lote.setMatrixAt(i,peca.matrix);
     }

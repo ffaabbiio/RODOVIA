@@ -28,7 +28,7 @@ export function formas() {
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), b.clone().sub(a).normalize()));
     incluir(g, cor, ...a.lerp(b, .5).toArray());
   }
-  function malha(material = new T.MeshPhongMaterial({ vertexColors: true, shininess: 18 })) {
+  function malha(material = new T.MeshStandardMaterial({ vertexColors: true, roughness:.57,metalness:.24 })) {
     return new T.Mesh(mergeGeometries(partes), material);
   }
   return { incluir, caixa, oval, tubo, malha };

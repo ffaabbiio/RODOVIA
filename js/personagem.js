@@ -1,3 +1,5 @@
+import {nivel as qualidade} from './qualidade.js';
+import {tecido} from './materiais.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -211,10 +213,7 @@ function preparar(modelo, ossos, alturaMetros) {
     const materiais = Array.isArray(o.material) ? o.material : [o.material];
     for (const mat of materiais) {
       if (!mat.isMeshStandardMaterial) continue;
-      mat.metalness = 0;
-      mat.roughness = .87;
-      mat.emissiveMap = mat.map;
-      mat.emissive.setScalar(.24);
+      tecido(o,mat);
     }
   });
   return corpo;
@@ -225,22 +224,61 @@ const draco = new DRACOLoader().setDecoderPath(
 const loader = new GLTFLoader().setDRACOLoader(draco);
 const modelos = new Map();
 
-// Uma requisição por URL, inclusive para modelos ausentes. Cada cópia tem
-// esqueleto próprio para que dois pilotos nunca movimentem os mesmos ossos.
-async function carregarModelo(arquivo) {
-  const inicio = Math.max(0,FAMILIA.findIndex(a => a.arquivoGlb === arquivo));
-  for (let i=0;i<FAMILIA.length;i++) {
-    const caminho = i ? FAMILIA[(inicio+i)%FAMILIA.length].arquivoGlb : arquivo;
-    if (!modelos.has(caminho)) {
-      modelos.set(caminho,loader.loadAsync(caminho).catch(() => {
-        console.warn('Modelo indisponível, tentando o próximo:',caminho);
-        return null;
-      }));
-    }
-    const glb = await modelos.get(caminho);
-    if (glb) return clone(glb.scene);
+// Os dois níveis (HD ~22k e LOD ~5.5k) vêm do mesmo FBX e compartilham os mesmos ossos.
+function obter(arquivo){
+  if(!modelos.has(arquivo)){
+    modelos.set(arquivo,loader.loadAsync(arquivo).catch(erro=>{
+      console.warn('Falha ao carregar piloto',arquivo,erro);
+      return null;
+    }));
   }
-  throw new Error('Nenhum modelo disponível em assets/personagens.');
+  return modelos.get(arquivo);
+}
+
+function malhaDoPiloto(raiz){
+  return raiz.getObjectByProperty('isSkinnedMesh',true);
+}
+
+async function carregarModelo(arquivo,rival){
+  const limpo=arquivo.split('?')[0];
+  const hd=limpo.replace('/personagens/','/pilotos/')+'?v=33';
+  const leve=limpo.replace('/personagens/','/pilotos/lod/')+'?v=33';
+  const base=await obter(rival?leve:hd) || await obter(rival?hd:leve) || await obter(arquivo);
+  if(!base)throw new Error('Piloto indisponível: '+arquivo);
+  const modelo=clone(base.scene);
+  const malha=malhaDoPiloto(modelo);
+  // Cada rival troca o seu atlas sem alterar o material no cache do GLB.
+  if(rival && malha)malha.material=malha.material.clone();
+  const reduzida=malha?.geometry,mapaBase=malha?.material.map;
+  let iniciado=false,detalhada=null,emHD=false;
+  const distancias=[0,11,24,38];
+  function detalhe(d){
+    if(!malha)return;
+    const limite=distancias[qualidade];
+    const perto=limite>0&&d<limite+(emHD?2:0);
+    if(perto&&!iniciado){
+      iniciado=true;
+      obter(hd).then(g=>{
+        if(!g)return;
+        const m=malhaDoPiloto(g.scene);
+        if(!m)return;
+        const ossos=malha.skeleton.bones;
+        if(m.skeleton.bones.length!==ossos.length||
+           !m.skeleton.bones.every((b,i)=>b.name===ossos[i].name))return;
+        if(m.material?.map){
+          m.material.map.anisotropy=[2,4,8,16][qualidade];
+          m.material.map.needsUpdate=true;
+        }
+        detalhada=m;
+      });
+    }
+    if(!detalhada||perto===emHD)return;
+    emHD=perto;
+    malha.geometry=perto?detalhada.geometry:reduzida;
+    malha.material.map=malha.material.emissiveMap=perto?detalhada.material.map:mapaBase;
+    malha.material.needsUpdate=true;
+  }
+  return {modelo,detalhe};
 }
 
 // Mede a sola sobre a área de cada pedal uma única vez, na montagem.
@@ -305,8 +343,8 @@ function criarApoios(banco,partes) {
   return apoios;
 }
 
-export async function carregarPersonagem(arquivo, banco, cena) {
-  const modelo = await carregarModelo(arquivo);
+export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
+  const {modelo,detalhe} = await carregarModelo(arquivo,rival);
   const o = localizarOssos(modelo);
   const alturaMetros = FAMILIA.find(a=>a.arquivoGlb===arquivo).alturaCm/100;
   const corpo = preparar(modelo,o,alturaMetros);
@@ -558,7 +596,7 @@ export async function carregarPersonagem(arquivo, banco, cena) {
   }
   const apoios = lados && criarApoios(banco,partes);
   const altura = new T.Box3().setFromObject(modelo,true).max.y;
-  return { corpo, altura, atualizar, reiniciar, equipar, quebrar, cair, montar, get caindo() { return !!queda; },
+  return { corpo, altura, atualizar, reiniciar, equipar, quebrar, cair, montar, detalhe, get caindo() { return !!queda; },
     get focoQueda() { return queda?.foco; },
     descartar() {
       queda?.liberar();

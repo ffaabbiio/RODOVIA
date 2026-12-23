@@ -1,166 +1,112 @@
 import * as T from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { sombraDinamica } from './qualidade.js';
 
-// Panorama pintado uma vez a cada mudança de proporção, independente da malha da pista.
-export function criarCeu(aspecto, abertura = false, periodo = 2) {
-  const dia=periodo===0, noite=periodo===3;
-  const tela = document.createElement('canvas');
-  // Margem lateral para o panorama acompanhar a mudança de direção.
-  const w = tela.width = Math.min(abertura?2560:1920, Math.round((abertura?1440:1000)*aspecto/.86));
-  const h = tela.height = Math.round(w*.86/aspecto);
-  const ctx = tela.getContext('2d');
-  let semente = 414;
-  const sorte = () => (semente = (semente*16807)%2147483647)/2147483647;
-  function gradiente(y, fim, cores) {
-    const g = ctx.createLinearGradient(0,y,0,fim);
-    cores.forEach(([p, cor]) => g.addColorStop(p,cor));
-    ctx.fillStyle = g;
-    ctx.fillRect(0,y,w,fim-y);
-  }
-  const linha = h*(abertura ? .524 : .356);
-  const solX = w*(abertura ? .724 : .648), solY = linha-h*(abertura ? .089 : .115);
-  const raio = Math.min(w*.095,h*(abertura ? .105 : .087));
-  gradiente(0,linha,dia ? [[0,'#1588e7'],[.6,'#59caff'],[1,'#ffe9b5']] :
-    noite ? [[0,'#070e2a'],[.5,'#182452'],[1,'#665882']] : [[0,'#413688'],[.27,'#9754ae'],[.55,'#fa7194'],[.78,'#ff965e'],[1,'#ffe694']]);
-  const brilho = ctx.createRadialGradient(solX,solY,raio*.7,solX,solY,h*.38);
-  brilho.addColorStop(0,noite?'#98ceff60':'#ffe26ace');
-  brilho.addColorStop(.35,noite?'#7277fc22':dia?'#fffddd66':'#ff954365');
-  brilho.addColorStop(1,'#ff996600');
-  ctx.fillStyle = brilho;
-  ctx.fillRect(0,0,w,linha);
-  for (let i=0; i<96; i++) {
-    ctx.fillStyle = 'rgba(255,255,255,' + sorte()*.7 + ')';
-    ctx.fillRect(sorte()*w,sorte()*h*.16,1+sorte()*1.8,1.4);
-  }
-  // Bancos finos de nuvens iluminados pelo horizonte.
-  for (let i=0; i<26; i++) {
-    const x = sorte()*w, y = (.08+sorte()*.21)*h;
-    for (let j=0; j<6; j++) {
-      ctx.fillStyle = dia ? '#ffffff80' : noite ? '#8087b722' : j%3 ? '#ff9a9d48' : '#ffce9470';
-      const dx = x + sorte()*.16*h, dy = y+sorte()*.017*h;
-      ctx.beginPath();
-      ctx.ellipse(dx,dy,(.015+sorte()*.115)*h,h*(.0006+sorte()*.0025),-.012,0,Math.PI*2);
-      ctx.fill();
-    }
-  }
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(solX,solY,raio,0,Math.PI*2);
-  ctx.clip();
-  gradiente(solY-raio,solY+raio,noite ? [[0,'#ffffff'],[1,'#9fcdff']] : [[0,'#ffffec'],[.53,'#fffdb3'],[1,'#ffb64e']]);
-  ctx.fillStyle = '#ff9661';
-  if (!noite && !dia) for (let i=0; i<6; i++) ctx.fillRect(solX-raio,solY+raio*(.02+i*.17),2*raio,raio*(.019+i*.011));
-  ctx.restore();
+const tons=[
+ [0xb6d4e5,0xfff3d8,0xd4eaff,0xffddb3,3.15,1.29,.94,.54],
+ [0xf9c5a0,0xffcb8a,0xffede6,0xffb16e,3.28,1.22,1,.27],
+ [0xeb9073,0xff9958,0xffddce,0xff8a45,2.85,1.05,1.02,.158],
+ [0x263651,0xb6ccff,0xaac5ff,0x829cff,0.64,1.15,1.18,.216],
+ [0x495673,0xc2d7ff,0xb4cdef,0x8a9fff,.92,1,1.24,.216]
+].map(l=>l.map((v,i)=>i<4?new T.Color(v):v));
 
-  for (let j=0; j<3; j++) {
-    ctx.beginPath();
-    ctx.moveTo(0,linha+1);
-    for (let x=0; x<=w+12; x+=10) {
-      const altura = .032+.036*Math.sin(x/h*13+3*j)+.012*Math.sin(x/h*41+j)+sorte()*.008;
-      const borda = Math.min(1,Math.abs(x/w-.56)*3);
-      ctx.lineTo(x,linha-h*(.018+Math.max(.001,altura)*borda)*(1-j*.26));
-    }
-    ctx.lineTo(w,linha+1);
-    ctx.fillStyle = (dia ? ['#bdd8dc','#96baca','#6795ac'] : noite ? ['#363461','#2e284e','#26234a'] : ['#e37781','#aa5786','#754679'])[j];
-    ctx.fill();
-  }
-  // Silhueta da orla. A abertura à direita deixa visível o reflexo do sol.
-  for (let camada=0; camada<2; camada++) {
-    for (let x=-10; x<w; ) {
-      const larg = h*(.009+sorte()*.028);
-      const pico = .115*Math.exp(-(((x/w-.27)*7)**2))+.09*Math.exp(-(((x/w-.946)*10)**2));
-      const alt = h*(.009 + (pico+.01)*sorte())*(1-camada*.37);
-      const topo = linha-alt;
-      ctx.fillStyle = dia ? (camada?'#436a91':'#739cbb') : noite ? (camada?'#12162d':'#212047') : camada ? '#382f61' : '#5f4279';
-      ctx.fillRect(x,topo,larg,alt+1);
-      if (alt>h*.069) {
-        ctx.fillRect(x+larg*.24,topo-h*.012,larg*.51,h*.012);
-        ctx.fillRect(x+larg*.48,topo-h*.031,2,h*.029);
-        ctx.fillStyle = '#ffc581';
-        ctx.fillRect(x+larg*.48,topo-h*.031,2,3);
-      }
-      ctx.fillStyle = noite ? '#67517d' : '#ff926e';
-      ctx.fillRect(x+larg-1,topo,1,alt);
-      for (let y=topo+4; y<linha; y+=6) {
-        ctx.fillStyle = sorte()>.5 ? '#ffb277bc' : '#f885a04f';
-        if (sorte()>.49) ctx.fillRect(x+larg*.15,y,larg*.7,1.5);
-      }
-      x += larg*(.83+sorte()*.46);
-    }
-  }
-  gradiente(linha,h,dia ? [[0,'#a4eaff'],[.2,'#3385b7'],[1,'#133a72']] :
-    noite ? [[0,'#464768'],[.15,'#192340'],[1,'#0c122e']] : [[0,'#ee839b'],[.037,'#975c9e'],[.15,'#453f88'],[1,'#211c46']]);
-  for (let i=0; i<1700; i++) {
-    const x = sorte()*w, y = sorte()**2;
-    ctx.fillStyle = noite?'#809bd450':dia?'#fffbde77':Math.abs(x-solX)<raio*(.15+sorte()*1.42) ? '#ffca8099' : '#ff91b76e';
-    ctx.fillRect(x,linha+y*.21*h,sorte()*h*.04,1+y*2);
-  }
-  ctx.save();
-  ctx.translate(w*.5,linha);
-  ctx.scale(1,.35);
-  const nevoa = ctx.createRadialGradient(0,0,0,0,0,h*.41);
-  nevoa.addColorStop(0,noite?'#4e487e99':dia?'#ffefc999':'#feaa8fcc');
-  nevoa.addColorStop(.62,noite?'#6b65831c':'#f9908b40');
-  nevoa.addColorStop(1,'#f9908b00');
-  ctx.fillStyle = nevoa;
-  ctx.fillRect(-w/2,-h/2,w,h);
-  ctx.restore();
-  const textura = new T.CanvasTexture(tela);
-  textura.repeat.x = .86;
-  textura.colorSpace = T.SRGBColorSpace;
-  return textura;
-}
-
-
-
-// O céu de tarde mistura dia e pôr do sol. À noite o mesmo panorama
-// recebe a neblina do último nível. Nenhum canvas é repintado por quadro.
-const tons = [
-  [0xa3d4ec,0xfff7e7,0xedfaff,0xffe3c1,2.4,1.95],
-  [0xffbf93,0xffdeaa,0xffeff0,0xffa974,2.35,1.8],
-  [0xfa9167,0xffbc77,0xffe2dd,0xff7240,2.25,1.69],
-  [0x363861,0xb6cbff,0xbecaff,0x8278ff,1.19,1.27],
-  [0x505f7c,0xbcd7ff,0x9fbfef,0x9288ff,1.12,1.25]
-].map(linha=>linha.map((v,i)=>i<4?new T.Color(v):v));
-
-export function criarClima(cena,sol,ambiente,recorte,niveis) {
+export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
+  const pmrem=new T.PMREMGenerator(render), loader=new RGBELoader();
+  const mapas=[];
   const u={dia:{value:null},tarde:{value:null},noite:{value:null},
-    fase:{value:0},deslocamento:{value:.07},corFog:{value:cena.fog.color}};
+    fase:{value:2},tempo:{value:0},rumo:{value:0},astro:{value:new T.Vector3()},
+    nuvens:{value:0},bruma:{value:cena.fog.color}};
   const material=new T.ShaderMaterial({
-    uniforms:u, depthTest:false, depthWrite:false,
-    vertexShader:`varying vec2 vUv;
-      void main(){ vUv=uv; gl_Position=vec4(position.xy,1.,1.); }`,
-    fragmentShader:`varying vec2 vUv;
-      uniform sampler2D dia,tarde,noite;
-      uniform float fase,deslocamento;
-      uniform vec3 corFog;
-      void main(){
-        vec2 p=vec2(vUv.x*.86+deslocamento,vUv.y);
-        vec3 cor;
-        if(fase<2.) cor=mix(texture2D(dia,p).rgb,texture2D(tarde,p).rgb,fase*.5);
-        else cor=mix(texture2D(tarde,p).rgb,texture2D(noite,p).rgb,min(1.,fase-2.));
-        float bruma=max(0.,fase-3.)*(1.-smoothstep(.61,1.,p.y)*.84);
-        gl_FragColor=vec4(mix(cor,corFog,bruma),1.);
-        #include <colorspace_fragment>
-      }`
+    uniforms:u,depthWrite:false,side:T.BackSide,
+    vertexShader:`varying vec3 raio;
+      void main(){raio=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}`,
+    fragmentShader:`varying vec3 raio;
+    uniform sampler2D dia,tarde,noite;
+    uniform vec3 astro,bruma;
+    uniform float tempo,fase,rumo,nuvens;
+    float hash(vec2 p){return fract(sin(dot(p,vec2(43.75,59.14)))*43758.54);}
+    void main(){
+      vec3 d=normalize(raio);
+      float ang=atan(d.x,-d.z)+rumo;
+      float h=max(.014,d.y);
+      vec2 p=vec2(.61+ang*.159+tempo*.00042,.5+asin(h)*.3183);
+      float tardeMix=smoothstep(0.,2.,fase),lua=smoothstep(2.,3.,fase);
+      vec3 c=mix(texture2D(dia,p).rgb*1.48,texture2D(tarde,p).rgb*vec3(1.14,.48,.29),tardeMix);
+      c=mix(c,texture2D(noite,vec2(p.x,max(.585,p.y))).rgb*vec3(.14,.26,.6),lua);
+      c=mix(bruma,c,smoothstep(-.03,.24,h));
+      c*=mix(vec3(.61,.87,1.13),vec3(1.),max(tardeMix,lua));
+      float r=length(d-astro);
+      float ouro=tardeMix*(1.-lua);
+      c=mix(c,c*vec3(1.42,.66,.37)*mix(vec3(1.),vec3(.22,.27,.64),smoothstep(.02,.49,h)),ouro);
+      c+=vec3(1.,.31,.07)*ouro*pow(max(0.,1.-h*3.),3.);
+      c*=1.-.29*lua;
+      vec3 luz=mix(mix(vec3(1.,.87,.55),vec3(1.,.46,.13),tardeMix),vec3(.34,.56,1.),lua);
+      c+=luz*(9.*(1.-smoothstep(.036,.039,r))+.004/(.001+r*r))*(1.-.8*max(0.,fase-3.));
+      vec2 estrela=vec2(ang,d.y)*145.;
+      c+=lua*step(.994,hash(floor(estrela)))*(1.-smoothstep(.01,.18,length(fract(estrela)-.5)));
+      if(nuvens>.001){
+        vec2 vento=vec2(tempo*.0016,0.);
+        vec3 mapa=texture2D(dia,p+vento).rgb;
+        float massa=smoothstep(.1,.68,dot(mapa,vec3(.33)));
+        float camada=texture2D(dia,p*vec2(1.7,.65)+vec2(.12,.27)+vento*1.35).g;
+        vec3 ceuFechado=mix(vec3(.19,.24,.31),vec3(.57,.63,.68),massa*.65+min(.35,camada*.6));
+        ceuFechado*=mix(1.,.115,lua);
+        c=mix(c,mix(bruma,ceuFechado,smoothstep(0.,.26,h)),nuvens);
+      }
+      for(int i=0;i<3;i++){
+        float k=float(i),x=ang*(4.+k)+k*11.;
+        float pico=.074-.036*k+.038*sin(x)+.026*sin(x*2.41)+.009*sin(x*7.)+.003*sin(x*31.);
+        vec3 montanha=mix(bruma,vec3(.025,.048,.074),.38+k*.24);
+        c=mix(c,montanha,1.-smoothstep(pico,pico+.003,d.y));
+      }
+      c=mix(c,bruma,.63*max(0.,fase-3.));
+      gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
   });
-  const panorama=new T.Mesh(new T.PlaneGeometry(2,2),material);
-  panorama.frustumCulled=false;
-  panorama.renderOrder=-100;
-  cena.add(panorama);
-  function redimensionar(aspecto,abertura) {
-    panorama.visible=!abertura;
-    cena.background?.dispose();
-    cena.background=abertura ? criarCeu(aspecto,true) : null;
-    for (const [chave,periodo] of [['dia',0],['tarde',2],['noite',3]]) {
-      u[chave].value?.dispose();
-      u[chave].value=abertura?null:criarCeu(aspecto,false,periodo);
-    }
+  const ceu=new T.Mesh(new T.SphereGeometry(310,48,24),material);
+  ceu.onBeforeRender=()=>{u.nuvens.value=cena.userData.nuvens||0;};
+  ceu.frustumCulled=false;ceu.renderOrder=100;
+  cena.add(ceu,sol.target);
+  sol.target.position.z=-10;
+  const farol=new T.SpotLight(0xfff4db,0,37,.39,.61,1.56);
+  cena.add(farol,farol.target);
+  const arquivos=['kloofendal_48d_partly_cloudy_puresky','qwantani_dusk_2_puresky','dikhololo_night','studio_small_08'];
+  let indice=-1;
+  function ambienteAtual(i){
+    if(!mapas[i])return;
+    indice=i;cena.environment=mapas[i].texture;
   }
+  async function carregar(i){
+    try{
+      const t=await loader.loadAsync('./assets/hdri/'+arquivos[i]+'.hdr');
+      t.wrapS=T.RepeatWrapping;
+      if(i<3){
+
+        u[['dia','tarde','noite'][i]].value=t;
+      }
+      if(render.extensions.has('EXT_color_buffer_float')||render.extensions.has('EXT_color_buffer_half_float')){
+        mapas[i]=pmrem.fromEquirectangular(t);
+        if(i===1&&indice<0)ambienteAtual(i);
+      }
+      if(i===3)t.dispose();
+    }catch(e){console.warn('Ambiente indisponível',e);}
+  }
+  const inicio=carregar(1);
+  let estudio;
+  function preparar(garagem){
+    estudio=garagem;
+    inicio.then(async()=>{
+      await carregar(3);estudio.environment=mapas[3]?.texture||null;
+      await carregar(0);await carregar(2);pmrem.dispose();
+    });
+  }
+  let ganho=1;
   function atualizar(nivel,dt,imediato=false) {
     const alvo=nivel.numero-1;
-    const fase=u.fase.value=imediato ? alvo : T.MathUtils.damp(u.fase.value,alvo,1.15,dt);
-    const i=Math.min(3,Math.floor(fase)),t=fase-i;
-    const a=tons[i],b=tons[i+1];
+    const fase=u.fase.value=imediato?alvo:T.MathUtils.damp(u.fase.value,alvo,1.15,dt);
+    const i=Math.min(3,Math.floor(fase)),t=fase-i,a=tons[i],b=tons[i+1];
     cena.fog.color.lerpColors(a[0],b[0],t);
     cena.fog.density=T.MathUtils.lerp(niveis[i].nevoa,niveis[i+1].nevoa,t);
     sol.color.lerpColors(a[1],b[1],t);
@@ -168,7 +114,28 @@ export function criarClima(cena,sol,ambiente,recorte,niveis) {
     recorte.color.lerpColors(a[3],b[3],t);
     sol.intensity=T.MathUtils.lerp(a[4],b[4],t);
     ambiente.intensity=T.MathUtils.lerp(a[5],b[5],t);
-    return T.MathUtils.smoothstep(fase,2,3);
+    cena.userData.exposicao=T.MathUtils.lerp(a[6],b[6],t);
+    const noite=T.MathUtils.smoothstep(fase,2,3);
+    const destino=fase<.92?0:fase<2.52?1:2;
+    if(imediato)ambienteAtual(destino);
+    ganho=T.MathUtils.damp(ganho,destino!==indice&&mapas[destino]?0:1,6,dt);
+    if(ganho<.04)ambienteAtual(destino);
+    cena.environmentIntensity=ganho*(indice===0?.48:indice===1?.6:1);
+    u.tempo.value+=dt;
+    const direcao=u.astro.value.set(.46-u.rumo.value,T.MathUtils.lerp(a[7],b[7],t),-1).normalize();
+    sol.position.copy(sol.target.position).addScaledVector(direcao,40);
+    cena.userData.astro=direcao;
+    cena.userData.noite=noite;
+    return noite;
   }
-  return {redimensionar,atualizar,deslocar(x){u.deslocamento.value=T.MathUtils.clamp(x,0,.14);}};
+  function acompanhar(moto,noite){
+    const x=moto.raiz.position.x;
+    farol.intensity=moto.caindo?0:noite*114;
+    farol.position.set(x,.94+moto.altura,-.85);
+    farol.target.position.set(x+moto.chassi.rotation.z*3,0,-12);
+  }
+  return {preparar,acompanhar,atualizar,
+    redimensionar(){sombraDinamica(sol,18);},
+    deslocar(x){u.rumo.value=T.MathUtils.damp(u.rumo.value,(x-.07)*3,5,1/60);}
+  };
 }

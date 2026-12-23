@@ -1,5 +1,10 @@
+import {criarTempo} from './tempo.js';
+import {cascatas} from './sombras.js';
+import {criarRastro} from './particulas.js';
+import {pipeline} from './posprocessamento.js';
+import {qualidade} from './qualidade.js';
 import * as T from 'three';
-import { FISICA, FAMILIA, PERSONAGEM_PADRAO, ARMAS, COMBATE, MOTOS,
+import { LIMITE_TRILHO, FISICA, FAMILIA, PERSONAGEM_PADRAO, ARMAS, COMBATE, MOTOS,
   NIVEIS_DIFICULDADE, nivelEm, proximoMarco, velocidadeBase } from './config.js';
 import { criarParticulas } from './armas.js';
 import { criarRivais } from './rivais.js';
@@ -17,7 +22,7 @@ const porId = id => document.getElementById(id);
 const tela = porId('jogo');
 const cena = new T.Scene();
 const camera = new T.PerspectiveCamera(49,1,.1,365);
-const render = new T.WebGLRenderer({ canvas:tela, antialias:true, alpha:false, powerPreference:'high-performance' });
+const render = new T.WebGLRenderer({ canvas:tela, antialias:false, alpha:false, powerPreference:'high-performance' });
 cena.fog = new T.FogExp2(0xf29295,.0098);
 const sol = new T.DirectionalLight(0xffd396,2.27);
 sol.position.set(7,9,-6);
@@ -25,7 +30,14 @@ const recorte = new T.DirectionalLight(0xff7468,1.2);
 recorte.position.set(-5,3,-4);
 const ambiente=new T.HemisphereLight(0xfff0ff,0xbba5f7,1.74);
 cena.add(sol,recorte,ambiente);
-const clima=criarClima(cena,sol,ambiente,recorte,NIVEIS_DIFICULDADE);
+render.outputColorSpace=T.SRGBColorSpace;
+render.toneMapping=T.ACESFilmicToneMapping;
+const perfil=qualidade(render,redimensionar);
+const pos=pipeline(render);
+const clima=criarClima(cena,sol,ambiente,recorte,NIVEIS_DIFICULDADE,render);
+const tempo=criarTempo(cena,sol,ambiente,recorte);
+const rastro=criarRastro(cena);
+const sombras=cascatas(cena,camera,sol);
 const poeira=criarParticulas(cena), rodaTraseira=new T.Vector3();
 
 const estrada = criarEstrada(cena);
@@ -39,12 +51,14 @@ const preferida = MOTOS.find(m => m.nome===parametros.get('moto')) ?? padrao.mot
 const fisica = criarRagdolls(cena);
 const combate = criarCombate(cena,fisica);
 const garagem = criarGaragem();
+clima.preparar(garagem.cena);
 const vitrine = await criarMoto(PERSONAGEM_PADRAO.corMoto,MOTOS[0]);
 const luzVitrine = new T.DirectionalLight(0xffebdf,2.85);
 luzVitrine.position.set(-3,5,4);
 cena.add(vitrine.raiz,luzVitrine);
 
 let estado, moto, rivais, montagem, versao=0, preparando=false;
+let marcha=0, pulso=0, balanco=0;
 let anterior=0, distancia=0, impacto=0, dica=7, passeio=0, largada=0;
 let usouAtalho=false;
 const carga = porId('carga'), aviso = porId('carregando'), contagem = porId('contagem');
@@ -106,15 +120,20 @@ function descartarPrevia() {
 }
 function sair() {
   if (preparando) return;
+  sombras.desligar();
   fisica.limpar();
   versao++;
   pendente=null;
   descartarPrevia();
   rivais?.descartar();
   moto?.descartar();
+  camera.fov=49;
+  if(moto)clima.acompanhar(moto,0);
   rivais=moto=null;
   distancia=impacto=passeio=largada=0;
-  poeira.limpar();
+  poeira.limpar();rastro.limpar();
+  tempo.reiniciar(false);
+  recorte.intensity=1.2;
   clima.atualizar(NIVEIS_DIFICULDADE[2],0,true);
   dica=7;
   combate.reiniciar();
@@ -166,6 +185,8 @@ async function correr() {
     rivais=await criarRivais(cena,escolhida.amigo,n=>{
       carga.textContent='Preparando pilotos · '+(n+1)+' / '+FAMILIA.length;
     },escolhida.modelo);
+    // Prepara os programas durante a tela de carga, antes da contagem.
+    if(render.compileAsync)await render.compileAsync(cena,camera);
     // Transfere o próprio conjunto exibido no palco para a pista.
     moto=escolhida.moto;
     moto.amigo=escolhida.amigo;
@@ -193,20 +214,24 @@ function repetir() {
   largada=3;
   contagem.textContent='';
   contagem.hidden=false;
-  poeira.limpar();
+  poeira.limpar();rastro.limpar();
   combate.reiniciar();
   moto.reiniciar();
   rivais.reiniciar();
   estrada.reiniciar();
   ui.nivel(estrada.nivel,false);
   clima.atualizar(estrada.nivel,0,true);
+  tempo.reiniciar(true);
+  tempo.atualizar(0,0,true);
+  clima.acompanhar(moto,0);
+  marcha=pulso=balanco=0;
   const nova=estado!==FIM;
   mudar(CORRIDA);
   if (nova) redimensionar();
   estrada.atualizar(0,0,moto);
   hud(0,{},rivais.renderizar(0,0,estrada));
   posicionarCamera(0);
-  render.render(cena,camera);
+  desenharPista();
   if (document.hidden) pausar();
 }
 
@@ -217,7 +242,7 @@ function avancarNivel() {
   usouAtalho=true;
   distancia=destino;
   impacto=0;
-  poeira.limpar();
+  poeira.limpar();rastro.limpar();
   estrada.reiniciar(distancia,proximo);
   rivais.reiniciar(distancia);
   moto.avancarNivel(velocidadeBase(distancia));
@@ -230,13 +255,15 @@ window.addEventListener('keydown', e => {
     controles.limpar();
     const x=moto.raiz.position.x;
     combate.ejetarJogador(moto,{tipo:'carro',velocidade:220/3.6,teste:true,
-      lado:x>0?-1:1,carro:estrada.carroTeste(distancia,x)});
+      lado:Math.abs(x)>3.3?Math.sign(x):x>0?-1:1,carro:estrada.carroTeste(distancia,x)});
   }
   if (e.code==='KeyH') moto.registrarAcertoArma();
   if (e.code==='KeyN') avancarNivel();
+  if (e.code==='KeyC') tempo.trocar();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
-tela.addEventListener('webglcontextlost', () => {
+tela.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
   pausar();
   carga.hidden=false;
   carga.textContent='Restaurando a pista…';
@@ -252,12 +279,12 @@ function redimensionar() {
   camera.updateProjectionMatrix();
   moto?.enquadrar(camera.aspect);
   clima.redimensionar(camera.aspect,estado===TELA_INICIAL || estado===SELECAO);
-  teto = Math.min(devicePixelRatio,1.7,Math.sqrt(2300000/(innerWidth*innerHeight)));
+  teto = perfil.teto();
   resolucao = teto;
   render.setPixelRatio(resolucao);
   render.setSize(innerWidth,innerHeight,false);
   if (estado===SELECAO) garagem.enquadrar();
-  if (estado===PAUSADO || estado===FIM) render.render(cena,camera);
+  if (estado===PAUSADO || estado===FIM) desenharPista();
 }
 window.addEventListener('resize',redimensionar);
 
@@ -269,6 +296,7 @@ function ajustarQualidade(delta) {
   const fator = media > .0205 ? .85 : media < .0173 ? 1.06 : 1;
   const nova = T.MathUtils.clamp(resolucao*fator,teto*.6,teto);
   if (nova !== resolucao) render.setPixelRatio(resolucao = nova);
+  if(media>.029 && resolucao<=teto*.61)perfil.reduzir();
   tempoQuadros = amostras = 0;
 }
 
@@ -297,39 +325,68 @@ function hud(dt,entrada,posicao) {
 }
 
 
+function desenharPista(){
+  if(moto)sombras.atualizar();
+  const velocidade=moto&&largada<=0?moto.velocidade/FISICA.maxima:0;
+  pos.desenhar(cena,camera,distancia,velocidade,estado===TELA_INICIAL?camera.position.z:0);
+}
+
 function abertura(dt) {
   passeio+=dt*.38;
   const a=Math.sin(passeio), largura=camera.aspect;
-  const raio=Math.max(3.89,2.96/largura);
+  const raio=Math.max(3.68,2.93/largura);
   const x=a*raio*.22;
   camera.position.set(x,.97+.16*Math.cos(passeio),raio-.23*Math.cos(passeio));
   camera.lookAt(0,.61+raio*.106,0);
-  vitrine.raiz.rotation.y=-1.97+.17*a;
-  cena.background.offset.x=.07-a*.049;
-  render.render(cena,camera);
+  vitrine.raiz.rotation.y=-2.12+.28*a;
+  clima.atualizar(NIVEIS_DIFICULDADE[2],dt);
+  clima.deslocar(.07-a*.015);
+  desenharPista();
 }
 
-const pontoQueda=new T.Vector3(), olharQueda=new T.PerspectiveCamera();
+const pontoQueda=new T.Vector3(), centroQueda=new T.Vector3(), olharQueda=new T.PerspectiveCamera();
 function posicionarCamera(agora) {
   const retrato = T.MathUtils.clamp((1-camera.aspect)*1.85,0,1);
   const tremer = Math.sin(agora*.084)*(impacto*.084+combate.tremor*.052);
-  const x = moto.raiz.position.x;
+  const x = moto.saidaLateral ? moto.ladoQueda*(LIMITE_TRILHO-1.15) : moto.raiz.position.x;
   const destaque = T.MathUtils.smoothstep(combate.lenta,0,.42)*
     T.MathUtils.smoothstep(combate.duracaoLenta-combate.lenta,0,.21);
   const deslocamento = (combate.foco-x)*destaque;
+  const lateral = !moto.caindo && Math.abs(combate.foco)>LIMITE_TRILHO ? destaque : 0;
   // No retrato a câmera acompanha a vítima. Em telas largas cabem as duas motos.
   camera.position.set(x*(.84+.14*retrato)+tremer+deslocamento*(.42+.42*retrato),
-    2.64+retrato*.81+tremer+moto.altura*.78,6.28+retrato*2.28-destaque*.34+moto.altura*.3);
-  camera.rotation.set(-.133+.019*destaque-.021*moto.altura,-deslocamento*.022,tremer*.21);
+    2.64+retrato*.81+tremer+moto.altura*.78,6.28+retrato*2.28-destaque*.34+moto.altura*.3+lateral*1.4);
+  camera.rotation.set(-.133+.019*destaque-.021*moto.altura+.055*lateral,-deslocamento*.022,tremer*.21);
   if (moto.caindo) {
     const t=moto.tempoRealQueda, alvo=moto.focoQueda;
     const peso=T.MathUtils.smoothstep(t,0,.57)*(1-T.MathUtils.smoothstep(t,FISICA.retornoQueda-.45,FISICA.retornoQueda));
     // Mantém o carro fora da linha de visão e recua antes da remontagem.
-    pontoQueda.set(alvo.x+moto.ladoQueda*2.55,2.8+alvo.y*.73,alvo.z+4.6+retrato*1.7);
+    centroQueda.copy(alvo);
+    if(moto.saidaLateral){
+      const separacao=Math.max(0,-alvo.z);
+      centroQueda.x=.6*alvo.x+.4*moto.raiz.position.x;
+      centroQueda.z=alvo.z*.55;
+      centroQueda.y=.65*alvo.y+.35*moto.chassi.position.y;
+      pontoQueda.set(x-moto.ladoQueda*(1.4+.19*separacao),
+        3.65+alvo.y*.68+.44*separacao,5.25+retrato*2.2);
+    }else pontoQueda.set(alvo.x+moto.ladoQueda*2.55,2.8+alvo.y*.73,alvo.z+4.6+retrato*1.7);
     camera.position.lerp(pontoQueda,peso);
     olharQueda.position.copy(camera.position);
-    olharQueda.lookAt(alvo);
+    olharQueda.lookAt(centroQueda);
     camera.quaternion.slerp(olharQueda.quaternion,peso);
+  }
+  const v=moto.velocidade/FISICA.maxima;
+  const faixa=Math.floor(moto.velocidade*3.6/45);
+  if(faixa===marcha+1&&largada<=0)pulso=.035;
+  marcha=faixa;
+  pulso*=.86;
+  balanco=T.MathUtils.lerp(balanco,moto.chassi.rotation.z*.046,.21);
+  camera.fov=T.MathUtils.lerp(camera.fov,49+7*v*v-destaque*3+(moto.turbo>0?2:0),.09);
+  camera.updateProjectionMatrix();
+  if(!moto.caindo){
+    camera.position.y+=Math.sin(agora*.127)*v*.003;
+    camera.position.z+=pulso;
+    camera.rotation.z+=balanco;
   }
   rivais.enquadrarPlacas(camera,moto.caindo);
   clima.deslocar(.07 + estrada.direcao(distancia)*.18);
@@ -354,12 +411,13 @@ function quadro(agora) {
   if (delta<=0) return;
   ajustarQualidade(delta);
   if (estado===TELA_INICIAL) return abertura(delta);
-  if (estado===SELECAO) return garagem.desenhar(render,delta);
+  if (estado===SELECAO) return garagem.desenhar(pos,delta);
   if (!contagem.hidden) {
     const parado=largada>0;
     contar(delta);
     if (parado) {
-      render.render(cena,camera);
+      tempo.desenhar(delta,moto,rivais,0,true);
+      desenharPista();
       return;
     }
   }
@@ -378,12 +436,15 @@ function quadro(agora) {
     ui.nivel(nivel,true,nivel.inicioMaxima);
   }
   const noite=clima.atualizar(nivel,delta);
+  tempo.atualizar(delta,noite);
   fisica.atualizar(dt,distancia-distanciaAnterior,distancia,estrada);
   impacto = Math.max(0,impacto-dt*2.6);
+  clima.acompanhar(moto,noite);
   const eventos=estrada.atualizar(distancia,dt,moto,noite);
   const ejecao=moto.quedaTrilho || eventos.ejecao;
   if (ejecao) combate.ejetarJogador(moto,ejecao);
   poeira.atualizar(dt);
+  rastro.atualizar(dt,moto,eventos.pousou,noite);
   if (eventos.raspao) {
     batida(true);
     poeira.emitir(rodaTraseira.set(moto.raiz.position.x-eventos.raspao.lado*.32,.4,0),0xffad29);
@@ -398,11 +459,12 @@ function quadro(agora) {
   combate.atualizar(dt,moto,distancia,rivais.lista,estrada);
   const posicao = rivais.renderizar(dt,distancia,estrada);
 
+  tempo.desenhar(dt,moto,rivais,noite);
   atualizarMotor(moto);
   posicionarCamera(agora);
   hud(dt,entrada,posicao);
-  render.render(cena,camera);
-  if (moto.integridade===0 && (!moto.caindo || moto.tempoRealQueda>=.8)) {
+  desenharPista();
+  if (moto.integridade===0 && (!moto.caindo || (moto.saidaLateral?moto.tempoQueda>=.96:moto.tempoRealQueda>=.8))) {
     fisica.limpar();
     ui.resultado(distancia,nivel,combate.derrubados,usouAtalho);
     ui.pausar(true);

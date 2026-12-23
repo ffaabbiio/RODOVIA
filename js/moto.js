@@ -1,3 +1,5 @@
+import {acabamento} from './materiais.js';
+import {saidaLateral,voarMoto,nivelDoSolo} from './defensa.js';
 import { coleta, quebra } from './audio.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -110,6 +112,7 @@ async function carregarMoto(modelo,banco) {
     mao:ponto('Manopla'+lado).position.clone().sub(assento),
     pe:ponto('Pedaleira'+lado).position.clone().sub(assento)
   }));
+  acabamento(casco,rodas);
   banco.position.copy(assento);
   banco.userData = { modelo, lados };
   if (modelo.categoria==='patinete') {
@@ -149,6 +152,33 @@ function coneFarol() {
   feixe.position.set(0,.058,-5.36);
   return feixe;
 }
+let lente;
+function lanterna(casco,assento){
+  const led=new T.Sprite(new T.SpriteMaterial({
+    blending:T.AdditiveBlending,transparent:true,depthWrite:false
+  }));
+  if(!lente){
+    const c=document.createElement('canvas');c.width=c.height=64;
+    const ctx=c.getContext('2d'),g=ctx.createRadialGradient(32,32,0,32,32,32);
+    g.addColorStop(0,'#fff');g.addColorStop(.21,'#fff');g.addColorStop(.33,'#ff835488');
+    g.addColorStop(1,'#ff240000');ctx.fillStyle=g;ctx.fillRect(0,0,64,64);
+    lente=new T.CanvasTexture(c);
+  }
+  led.material.map=lente;led.material.color.setRGB(4,.04,.008);
+  led.visible=false;led.scale.set(.31,.125,1);
+  let z=.52,y=assento.y;
+  casco.getObjectByName('Chassi')?.traverse(o=>{
+    if(!o.isMesh)return;
+    const p=o.geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+      if(Math.abs(p.getX(i))>.115||p.getY(i)<assento.y-.16||p.getZ(i)<z)continue;
+      z=p.getZ(i);y=p.getY(i);
+    }
+  });
+  led.position.set(0,y,z+.025);casco.add(led);
+  return led;
+}
+
 export async function criarMoto(cor = vermelho,modelo) {
   const raiz = new T.Group(), chassi = new T.Group(), banco = new T.Group();
   sombraBase ??= sombra(2.35,3.88);
@@ -178,6 +208,8 @@ export async function criarMoto(cor = vermelho,modelo) {
     rodas[1].position.z = -.764;
     chassi.add(...rodas);
   }
+  const led=lanterna(casco,banco.position);
+  let ritmoAnterior=0;
   chassi.add(casco,banco,simples);
   const contato = contatoBase.clone();
   contato.position.z = rodas[1].position.z;
@@ -199,7 +231,11 @@ export async function criarMoto(cor = vermelho,modelo) {
     chassi.scale.y=1;
     farol.visible=false;
   }
-  function iluminar(intensidade) {
+  function iluminar(intensidade,ritmo=velocidade) {
+    const freio=ritmo<ritmoAnterior-.08;
+    led.visible=freio||intensidade>.01;
+    led.material.opacity=freio?1:intensidade*.5;
+    ritmoAnterior=ritmo;
     farol.visible=intensidade>.01 && altura<.2 && !simples.visible && !piloto?.caindo;
     farol.material.opacity=intensidade;
     farol.rotation.z=chassi.rotation.y;
@@ -286,16 +322,17 @@ export async function criarMoto(cor = vermelho,modelo) {
     equipar(null);
     piloto?.reiniciar();
     velocidade = F.inicial;
-    raiz.position.x = chassi.rotation.z = chassi.rotation.y = 0;
+    raiz.position.y = raiz.position.x = chassi.rotation.z = chassi.rotation.y = 0;
   }
   reiniciar();
 
   function ejetar(fisica,evento) {
     if (!piloto || queda) return;
-    piloto.cair(fisica,evento);
+    const saida=saidaLateral(raiz.position.x,evento.lado,evento.tipo,evento.velocidade);
+    piloto.cair(fisica,{...evento,saida});
     chassi.visible=true;
     invencibilidade=0;
-    queda={tempo:0,real:0,carro:!!evento.carro,lado:evento.tipo==='trilho' ? -evento.lado : evento.lado,
+    queda={tempo:0,real:0,saida,carro:!!evento.carro,lado:evento.lado,
       retorno:evento.teste ? velocidade : 11, altura, inclinacao:chassi.rotation.z};
     reiniciarSalto();
     velocidade=evento.carro ? Math.max(4,evento.carro.velocidade) : evento.velocidade*.53;
@@ -304,6 +341,8 @@ export async function criarMoto(cor = vermelho,modelo) {
   }
   function remontar() {
     velocidade=queda.retorno;
+    if(queda.saida)raiz.position.x=queda.lado*(limite-1.15);
+    raiz.position.y=0;
     queda=null;
     protecao=0;
     invencibilidade=F.invencibilidade;
@@ -319,6 +358,12 @@ export async function criarMoto(cor = vermelho,modelo) {
     const lado=queda.lado;
     velocidade*=Math.exp(-dt*2.55);
     girarRodas(velocidade*dt);
+    if(queda.saida){
+      raiz.position.x=voarMoto(queda,chassi);
+      raiz.position.y=nivelDoSolo(raiz.position.x);
+      if(integridade>0&&queda.real>=F.retornoQueda)remontar();
+      return;
+    }
     raiz.position.x=T.MathUtils.clamp(raiz.position.x+lado*dt*4*Math.exp(-t*2.6),-limite,limite);
     const tombar=T.MathUtils.smoothstep(t,0,.42);
     chassi.rotation.z=T.MathUtils.lerp(queda.inclinacao,-lado*1.48,tombar);
@@ -409,6 +454,8 @@ export async function criarMoto(cor = vermelho,modelo) {
   return {
     raiz, banco, chassi, girarRodas, simplificar, receberGolpe, atualizar, reiniciar, colidir, equipar, registrarAcertoArma,
     atualizarSalto, reiniciarSalto, iluminar, baterNoCarro, rasparCarro,
+    get derrapando() { return derrapagem>0; },
+    get saidaLateral() { return !!queda?.saida; },
     get noAr() { return noAr; },
     get altura() { return altura; },
     get integridade() { return integridade; },

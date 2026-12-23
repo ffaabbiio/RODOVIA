@@ -1,3 +1,4 @@
+import {voarMoto,nivelDoSolo} from './defensa.js';
 import * as T from 'three';
 import { FAMILIA, ARMAS, COMBATE, FISICA, LIMITE_TRILHO, PISTA, velocidadeBase } from './config.js';
 import { criarMoto } from './moto.js';
@@ -171,14 +172,21 @@ function animarQueda(r,dt,s,estrada,velocidade) {
   if (t<.67 && !q.bateuNoCarro) r.velocidade = Math.max(0,velocidade-1.6);
   else r.velocidade *= Math.exp(-dt*2.8);
   r.metros += r.velocidade*dt;
-  r.x = clamp(r.x+q.lado*dt*3*Math.exp(-t*2),-LIMITE_TRILHO,LIMITE_TRILHO);
   const d = r.metros-s;
-  estrada.posicionar(raiz,s,d,r.x);
-  chassi.rotation.z = -q.lado*1.52*smoothstep(t,0,.38);
-  chassi.rotation.y = q.lado*t*1.1;
-  const levantar=q.bateuNoCarro ? .46*Math.sin(Math.PI*Math.min(1,t/.34)) : 0;
-  chassi.rotation.x=-levantar;
-  chassi.position.y = Math.max(.22*smoothstep(t,0,.38)+.78*Math.sin(levantar),q.altura-11*t*t);
+  if(q.saida){
+    r.x=voarMoto(q,chassi);
+    estrada.posicionar(raiz,s,d,r.x);
+    raiz.position.y+=nivelDoSolo(r.x);
+    r.moto.girarRodas(r.velocidade*dt);
+  }else{
+    r.x = clamp(r.x+q.lado*dt*3*Math.exp(-t*2),-LIMITE_TRILHO,LIMITE_TRILHO);
+    estrada.posicionar(raiz,s,d,r.x);
+    chassi.rotation.z = -q.lado*1.52*smoothstep(t,0,.38);
+    chassi.rotation.y = q.lado*t*1.1;
+    const levantar=q.bateuNoCarro ? .46*Math.sin(Math.PI*Math.min(1,t/.34)) : 0;
+    chassi.rotation.x=-levantar;
+    chassi.position.y = Math.max(.22*smoothstep(t,0,.38)+.78*Math.sin(levantar),q.altura-11*t*t);
+  }
   raiz.visible = d > -5.2 && t<1.7;
   if (t>=3.25) {
     // Volta fora do enquadramento, mantendo os metros efetivamente perdidos.
@@ -195,8 +203,9 @@ function desenhar(r,dt,s,estrada,velocidade) {
   const {raiz,chassi} = r.moto;
   raiz.visible = d>-3.45 && d<96;
   if (!raiz.visible) return;
+  r.piloto.detalhe(d);
   r.moto.simplificar(d>23);
-  r.moto.iluminar(estrada.noite);
+  r.moto.iluminar(estrada.noite,r.velocidade);
   estrada.posicionar(raiz,s,d,r.x);
   const tombar = clamp(-r.vx*.055-estrada.curva(r.metros)*.14,-.54,.54);
   chassi.rotation.z = damp(chassi.rotation.z,tombar,12,dt);
@@ -226,7 +235,7 @@ export async function criarRivais(cena,jogador,progresso,modelo=jogador.moto) {
   const trocaMoto = modelo!==jogador.moto && FAMILIA.find(a=>a.moto===modelo);
   const lista = await Promise.all(FAMILIA.filter(a => a.id!==jogador.id).map(async (a,i) => {
     const r = await criarRival(a,i,cena,a===trocaMoto ? jogador.moto : a.moto);
-    r.piloto = await carregarPersonagem(r.amigo.arquivoGlb,r.moto.banco,cena);
+    r.piloto = await carregarPersonagem(r.amigo.arquivoGlb,r.moto.banco,cena,true);
     progresso(++carregados);
     return r;
   }));

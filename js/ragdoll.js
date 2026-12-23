@@ -1,13 +1,12 @@
 import * as C from 'cannon-es';
 import * as T from 'three';
-import { PISTA } from './config.js';
+import { defensa, alturaDefensa, nivelDoSolo } from './defensa.js';
 import { sombra } from './formas.js';
 
 const V = T.Vector3, Q = T.Quaternion;
 const Y = new V(0,1,0);
 const vetor = v => new C.Vec3(v.x,v.y,v.z);
 const giro = q => new C.Quaternion(q.x,q.y,q.z,q.w);
-const limite = PISTA.faixas*PISTA.larguraFaixa/2 + PISTA.acostamento + .14;
 const MAX_ATIVOS = 3;
 
 // O Cannon escolhe tangentes locais arbitrárias para medir a torção. Em GLBs
@@ -42,14 +41,15 @@ export function criarRagdolls(cena) {
   const pele=new C.Material(), asfalto=new C.Material(), metal=new C.Material();
   mundo.addContactMaterial(new C.ContactMaterial(pele,asfalto,{friction:.54,restitution:.19}));
   mundo.addContactMaterial(new C.ContactMaterial(pele,metal,{friction:.24,restitution:.45}));
-  function plano(x,angulo,material) {
-    const b=new C.Body({mass:0,material,shape:new C.Plane(),position:new C.Vec3(x,0,0)});
-    b.quaternion.setFromEuler(x ? 0 : -Math.PI/2,angulo,0);
-    mundo.addBody(b);
+  const piso=new C.Body({mass:0,material:asfalto,shape:new C.Plane()});
+  piso.quaternion.setFromEuler(-Math.PI/2,0,0);
+  mundo.addBody(piso);
+  for(const lado of [-1,1]){
+    // O Cannon simula em coordenadas locais da pista. O topo do guard-rail é finito (78 cm).
+    mundo.addBody(new C.Body({mass:0,material:metal,
+      shape:new C.Box(new C.Vec3(.13,alturaDefensa/2,512)),
+      position:new C.Vec3(lado*defensa,alturaDefensa/2,0)}));
   }
-  plano(0,0,asfalto);
-  plano(-limite,Math.PI/2,metal);
-  plano(limite,-Math.PI/2,metal);
 
   // Corrige a folga residual após impactos rápidos sem elevar o número
   // de iterações do solver. As juntas estão ordenadas da raiz às pontas.
@@ -99,6 +99,11 @@ export function criarRagdolls(cena) {
     const frente=frontal ? 9+velocidade*.31 : jogador ? velocidade*.26 : Math.min(velocidade,15);
     q.inercia=jogador ? 0 : Math.max(0,velocidade-frente);
     const impulso=new V(lado*(frontal?3.45:lateral),frontal?4.9+velocidade*.05:4.1,-frente);
+    if(evento.saida){
+      const {alcance,vertical}=evento.saida;
+      impulso.x=lado*Math.max(5.8,(alcance+.8)/.82);
+      impulso.y=Math.max(impulso.y,vertical*.86);
+    }
     const giroInicial=new V(frontal?-(5.9+velocidade*.027):-2.4,Math.random()*3-1.5,
       -lado*(frontal?1.4:4.4+Math.random()*2));
     // Retira o deslocamento da curva e do aclive uma vez na ejeção.
@@ -175,6 +180,7 @@ export function criarRagdolls(cena) {
     // A cena recicla o asfalto sob a moto. A física usa metros desde o
     // impacto e só na exibição recebe a curva e o relevo da pista.
     estrada.posicionar(pista,s,-foco.z-q.avanco,0);
+    pista.position.y+=nivelDoSolo(foco.x);
     foco.x+=pista.position.x;
     foco.y+=pista.position.y;
     foco.z=pista.position.z;

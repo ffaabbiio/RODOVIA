@@ -1,3 +1,7 @@
+import {criarCarro} from './carros.js';
+import {pavimento} from './materiais.js';
+import {nivel as qualidade,ajustarMapa} from './qualidade.js';
+import {criarEntorno} from './entorno.js';
 import * as T from 'three';
 import { PISTA as P, COMBATE, RAMPA, NIVEIS_DIFICULDADE, velocidadeBase } from './config.js';
 import { criarColetavel } from './armas.js';
@@ -7,9 +11,9 @@ const borda = P.faixas * P.larguraFaixa / 2;
 const margem = borda + P.acostamento;
 const fim = (P.trechos - 3) * P.trecho;
 const luzPropria = new T.MeshBasicMaterial({ vertexColors: true });
-const fosco = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+const fosco = new T.MeshStandardMaterial({roughness:.81, vertexColors: true, side: T.DoubleSide });
 let curvas=1, relevo=1;
-const asfaltoBase = new T.MeshBasicMaterial();
+const asfaltoBase = new T.MeshStandardMaterial();
 const luzCarro = new T.MeshBasicMaterial({vertexColors:true});
 
 // A textura reúne as faixas, marcas dos pneus e zebras em uma única superfície.
@@ -17,18 +21,21 @@ function asfalto() {
   const tela = document.createElement('canvas');
   const n = tela.width = tela.height = 1024;
   const ctx = tela.getContext('2d');
-  const dados = ctx.createImageData(n,n);
-  for (let i=0; i<n*n; i++) {
-    const x = (i%n/n-.5)*2*margem;
-    const trilha = Math.abs(x - P.larguraFaixa*Math.round(x/P.larguraFaixa));
-    const tom = Math.random()*19 - 9 + Math.cos(x*.98)*2 -
-      8*Math.exp(-(((trilha-.82)*3)**2)) + (Math.abs(x)>borda ? 13 : 0);
-    dados.data[4*i] = 54+tom;
-    dados.data[4*i+1] = 49+tom;
-    dados.data[4*i+2] = 72+tom;
-    dados.data[4*i+3] = 255;
+  let estado=392;
+  const rand=()=>((estado=Math.imul(estado,1664525)+1013904223>>>0)/4294967296);
+  for(let i=0;i<1350;i++){
+    const x=rand()*n;
+    const t=Math.abs((x/n-.5)*2*margem);
+    const sulco=Math.abs(t-P.larguraFaixa*Math.round(t/P.larguraFaixa));
+    ctx.fillStyle=t>borda?'#b2997514':Math.abs(sulco-.84)<.24?'#0a101422':'#00000005';
+    ctx.fillRect(x,0,rand()*3,n);
   }
-  ctx.putImageData(dados,0,0);
+  for(let j=0;j<6;j++){
+    let x=rand()*n,y=rand()*n;
+    ctx.beginPath();ctx.moveTo(x,y);
+    for(let i=0;i<39;i++)ctx.lineTo(x+=rand()*8-3,y+=rand()*6-1);
+    ctx.strokeStyle='#090c1077';ctx.stroke();
+  }
   ctx.scale(n/(2*margem),n/P.trecho);
   ctx.translate(margem,0);
   for (const lado of [-1,1]) {
@@ -50,6 +57,10 @@ function asfalto() {
     ctx.fillStyle = g;
     ctx.fillRect(-margem,0,margem*2,P.trecho);
   }
+  ctx.resetTransform();
+  ctx.globalCompositeOperation='destination-out';
+  ctx.fillStyle='#0006';
+  for(let i=0;i<24000;i++)ctx.fillRect(rand()*n,rand()*n,rand()*3,rand()*4);
   const tex = new T.CanvasTexture(tela);
   tex.wrapT = T.RepeatWrapping;
   tex.colorSpace = T.SRGBColorSpace;
@@ -72,11 +83,12 @@ function corredor(cena) {
   const perfil = [[-margem,0,margem,0,0xffffff]];
   for (const l of [-1,1]) {
     const a = l*(margem+.18), b = a+l*.14;
+    for(const h of [6.48,6.63])perfil.push([l*(margem+1.24),h,l*(margem+1.24),h+.021,0x242328]);
     perfil.push(
-      [margem*l,0,l*(margem+3),-.11,0x806172],
-      [l*(margem+3),-.11,l*(margem+3),-2.6,0x473853],
-      [a,.28,a,.38,0x494760], [a,.38,b,.53,0xaaa2b6],
-      [b,.53,a,.66,0x666888], [a,.66,a,.78,0xffdbc6],
+      [margem*l,0,l*(margem+3),-.11,0xe0b992],
+      [l*(margem+3),-.11,l*(margem+68),-.7,0x879055],
+      [a,.28,a,.38,0x414853], [a,.38,b,.53,0xbac3cb],
+      [b,.53,a,.66,0x636d76], [a,.66,a,.78,0xaab4b9],
       [a,.78,b+.08*l,.78,0xffebcc]
     );
   }
@@ -100,15 +112,31 @@ function corredor(cena) {
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   const chao = (linhas-1)*6;
   g.addGroup(0,chao,0);
-  g.addGroup(chao,indices.length-chao,1);
-  asfaltoBase.map=asfalto();
+  for(const j of [1,10]){
+    g.addGroup(j*chao,chao*2,1);
+    g.addGroup((j+2)*chao,chao*2,2);
+    g.addGroup((j+4)*chao,chao*5,1);
+  }
+  const grama=new T.TextureLoader().load('./assets/texturas/vegetacao/aerial_grass_rock.jpg',ajustarMapa);
+  grama.wrapS=grama.wrapT=T.RepeatWrapping;
+  grama.colorSpace=T.SRGBColorSpace;grama.anisotropy=4;
+  for(const j of [3,12]){
+    for(let i=0;i<linhas;i++){
+      g.attributes.uv.setX(i*largura+2*(j+1)+1,13);
+    }
+  }
+  grama.repeat.y=2;
+  pavimento(asfaltoBase,asfalto());
   const estrada = new T.Mesh(g,[
     asfaltoBase,
-    new T.MeshBasicMaterial({ vertexColors:true,side:T.DoubleSide })
+    new T.MeshStandardMaterial({ vertexColors:true,side:T.DoubleSide,roughness:.42,metalness:.53 }),
+    new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:grama})
   ]);
+  estrada.receiveShadow=true;
   estrada.frustumCulled = false;
   cena.add(estrada);
 
+  const mapas=[asfaltoBase.map,asfaltoBase.normalMap,asfaltoBase.roughnessMap];
   return s => {
     for (let i=0; i<linhas; i++) {
       const d = i*passo - P.trecho - s%P.trecho;
@@ -120,13 +148,17 @@ function corredor(cena) {
       }
     }
     xyz.needsUpdate = true;
+    g.computeVertexNormals();
+    const deslocamento=Math.floor(s/P.trecho)%10;
+    for(const t of mapas)
+      t.offset.y=deslocamento*2.6;
   };
 }
 
 function palmeira(f,x,z,h,angulo) {
   const dx = Math.cos(angulo)*h*.13;
-  f.tubo(0x39243d,[x,-.4,z],[x+dx*.23,h*.54,z],.24,.164,7);
-  f.tubo(0x502d44,[x+dx*.23,h*.54,z],[x+dx,h,z],.165,.119,7);
+  f.tubo(0x574134,[x,-.4,z],[x+dx*.23,h*.54,z],.24,.164,7);
+  f.tubo(0x6c5037,[x+dx*.23,h*.54,z],[x+dx,h,z],.165,.119,7);
   for (let i=0; i<12; i++) {
     const a = angulo+i*2.4, raio = h*(i%2 ? .435 : .34);
     const caida = i%2 ? .32 : -.08;
@@ -147,7 +179,7 @@ function palmeira(f,x,z,h,angulo) {
     const folha = new T.BufferGeometry();
     folha.setAttribute('position',new T.Float32BufferAttribute(pts,3));
     folha.computeVertexNormals();
-    f.incluir(folha,[0x12364a,0x155355,0x152642,0x286057][i%4],0,0,0);
+    f.incluir(folha,[0x407537,0x577f36,0x20432a,0x748e43][i%4],0,0,0);
   }
 }
 
@@ -178,42 +210,14 @@ function paisagem(i) {
     for(let j=0; j<5; j++) {
       const tam = .32+((j*9+i)%5)*.115;
       const pedra = new T.DodecahedronGeometry(tam).scale(1.64,.91,1.39);
-      f.incluir(pedra,[0x313659,0x514367,0x24545e][(j+i)%3],x+l*.91,.03,j*2.44-4.8,0,i+j,.2);
+      f.incluir(pedra,[0x645946,0x70604f,0x454d39][(j+i)%3],x+l*.91,.03,j*2.44-4.8,0,i+j,.2);
     }
   }
+
   const grupo = f.malha(fosco);
+  grupo.castShadow=true;
   grupo.add(luz.malha(luzPropria));
   return grupo;
-}
-
-function carro(cor) {
-  const f = formas(), luz = formas();
-  f.caixa(0x1e1c30,0,.35,0,1.89,.34,4.14);
-  f.caixa(cor,0,.713,0,1.99,.557,4.08);
-  f.caixa(0x292841,0,1.203,.053,1.75,.57,2.34);
-  f.caixa(0x353150,0,1.2,1.28,1.72,.643,.203,-.62);
-  f.caixa(0x453551,0,1.19,-1.233,1.711,.67,.22,.64);
-  f.caixa(cor,0,1.49,.07,1.79,.105,2.27);
-  f.caixa(0x19182b,0,.774,2.058,1.92,.243,.052);
-  f.caixa(0xffdbac,0,.51,2.064,.54,.158,.025);
-  f.caixa(cor,0,.965,1.947,2.015,.102,.257);
-  for (const s of [-1,1]) {
-    f.caixa(cor,s*.876,1.217,1.281,.098,.687,.141,-.61);
-    f.caixa(cor,s*.873,1.245,-.06,.066,.489,.128);
-    f.caixa(cor,s*1.044,1.03,-.82,.237,.149,.23);
-    luz.caixa(0xff2330,s*.606,.778,2.102,.647,.156,.048);
-    luz.caixa(0xfff5cf,s*.584,.8,-2.065,.63,.23,.062);
-    for (const z of [-1.326,1.326]) {
-      f.tubo(0x131228,[s*.736,.34,z],[s*1.018,.34,z],.345,.345,14);
-      f.tubo(0x91879a,[s*1.018,.34,z],[s*1.037,.34,z],.207);
-    }
-  }
-  const m = f.malha();
-  const seta=new T.Mesh(new T.BoxGeometry(.32,.2,.055),new T.MeshBasicMaterial({color:0xffac00}));
-  seta.visible=false;
-  seta.name='Seta';
-  m.add(luz.malha(luzCarro),sombra(3.59,6.42),seta);
-  return m;
 }
 
 function obstaculo(tipo) {
@@ -232,7 +236,7 @@ function obstaculo(tipo) {
     f.oval(0x514990,-.36,.045,.11,.29,.008,1);
     f.oval(0x4da3ac,.43,.043,.51,.12,.01,.56);
   }
-  return f.malha(luzPropria);
+  return f.malha(tipo==="cone"?fosco:luzPropria);
 }
 
 function criarRampa() {
@@ -275,9 +279,12 @@ function cavalete() {
 
 export function criarEstrada(cena) {
   const piso = corredor(cena);
-  const laterais = Array.from({length:P.trechos},(_,i) => paisagem(i));
+  const moldesLaterais=Array.from({length:12},(_,i)=>paisagem(i));
+  const laterais=Array.from({length:P.trechos},(_,i)=>moldesLaterais[i%12].clone());
+  cena.add(...laterais);
+  const arredores=criarEntorno(cena,margem);
   const cores = [0xffbf1c,0x2099cf,0xec5353,0xece5cd,0x7243d9,0xf48228,0x46cfb6];
-  const moldes=cores.map(carro);
+  const moldes=cores.map((cor,i)=>criarCarro(cor,i,luzCarro));
   let teste=null;
   function carroTeste(s,x) {
     teste ??= moldes[0].clone();
@@ -447,7 +454,7 @@ export function criarEstrada(cena) {
         Math.abs(a.metros-o.metros)<19 && Math.abs(a.x-destino)<1.8);
       if (livre) {
         o.mudanca={origem:o.x,destino,tempo:0};
-        o.seta.position.set(lado*.81,.79,2.15);
+        o.seta.position.set(lado*.719,.672,2.115);
       }
     }
     const m=o.mudanca;
@@ -479,7 +486,7 @@ export function criarEstrada(cena) {
     return moto.atualizarSalto(dt,metros,rampa,ritmo);
   }
 
-  // Mesma caixa para todos os pilotos. A roda dianteira alinhada à carroceria
+  // Mesma caixa para os 17 pilotos. A roda dianteira alinhada à carroceria
   // bate de frente. Só a ponta do guidão ou um toque na porta são raspões.
   function contatoCarro(metros,x,alturaMoto,velocidade,dt,empurrado=false) {
     let lateral=null;
@@ -506,14 +513,20 @@ export function criarEstrada(cena) {
     noite=escuro;
     curvas=moto?T.MathUtils.damp(curvas,nivel.curvas,1.4,dt):1;
     relevo=moto?T.MathUtils.damp(relevo,nivel.relevo,1.4,dt):1;
-    asfaltoBase.color.setRGB(1-.68*noite,1-.63*noite,1-.5*noite);
-    luzCarro.color.setScalar(1+noite*2.5);
+    const agua=cena.userData.agua||0;
+    asfaltoBase.userData.agua.value=agua;
+    asfaltoBase.normalScale.setScalar(.52-.24*agua);
+    asfaltoBase.roughness=.98-.32*noite;
+    luzPropria.color.setScalar(1.25+noite*3);
+    luzCarro.color.setScalar(1+noite*4.5);
     piso(s);
     for (let i=0;i<laterais.length;i++) {
       const d=(i*P.trecho-s%(P.trechos*P.trecho)+P.trechos*P.trecho+12)%(P.trechos*P.trecho)-12;
       laterais[i].position.set(centro(s,d),altura(s,d),-d);
-      laterais[i].visible=d<fim;
+      laterais[i].visible=(!!moto||d>35)&&d<[82,116,155,195][qualidade];
+      laterais[i].castShadow=d<34;
     }
+    arredores(s,laterais,noite,!moto);
     for (const r of rampas) {
       if (r.metros<s-80) {
         const ultima=Math.max(rampas[0].metros,rampas[1].metros);
@@ -549,6 +562,13 @@ export function criarEstrada(cena) {
       }
       o.modelo.visible=d<fim && d>-14 && !o.atingido;
       if (!o.modelo.visible) continue;
+      if (o.tipo==='carro'){
+        const perto=d<[25,38,54,72][qualidade];
+        const [completo,simples,,contato]=o.modelo.children;
+        completo.visible=perto;
+        simples.visible=!perto;
+        contato.visible=d<85;
+      }
       if (o.velocidade>0) trocarFaixa(o,d,dt);
       posicionar(o.modelo,s,d,o.x);
       if (o.velocidade<0) o.modelo.rotation.y+=Math.PI;
