@@ -62,7 +62,7 @@ export function pipeline(r){
       vec3 c=amostra.rgb;
       float periferia=smoothstep(.09,.5,length(p-vec2(.5,.41)));
       vec2 blur=clamp(v,-.041,.041)*rapidez*(.08+.59*periferia);
-      float bokeh=foco>0.?smoothstep(1.4,5.,abs(d-foco))*1.82:0.;
+      float bokeh=foco>0.?smoothstep(2.5,6.8,abs(d-foco))*1.55:0.;
       float sombra=0.;
       vec3 soma=c,lo=c,hi=c;
       int taps=modo==3||foco>0.?8:4;
@@ -76,7 +76,8 @@ export function pipeline(r){
         vec3 t=texture2D(mapa,p+e*(.65+bokeh)-blur*float(i+1)/float(taps)).rgb;
         soma+=t;lo=min(lo,t);hi=max(hi,t);
       }
-      c=mix(c,soma/float(taps+1),clamp(.14+bokeh+length(blur/passo)*.18,.14,1.));
+      float mistura=foco>0.?clamp(bokeh,0.,1.):clamp(.14+length(blur/passo)*.18,.14,1.);
+      c=mix(c,soma/float(taps+1),mistura);
       c*=1.-sombra*(modo==1?.034:.055);
       // O alfa do asfalto acompanha as curvas e o relevo, inclusive em aclives.
       float pisoMolhado=1.-amostra.a;
@@ -103,7 +104,7 @@ export function pipeline(r){
         float nevoa=smoothstep(14.,164.,d)*exp(-max(0.,pos.y)*.23);
         c=mix(c,mix(vec3(.54,.65,.78),vec3(.12,.17,.26),noite),nevoa*.21);
       }
-      if(modo==3&&valido){
+      if(modo==3&&valido&&foco==0.){
         vec2 uv=p-v;
         vec4 h=texture2D(historia,uv);
         if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))&&abs(h.a-passado.w)<.046*d)
@@ -145,13 +146,13 @@ export function pipeline(r){
       atual.setSize(n?w:1,n?h:1);anterior.setSize(n===3?w:1,n===3?h:1);
       brilho.setSize(n?Math.ceil(w/4):1,n?Math.ceil(h/4):1);
       if(n<2)vetor.buffer.setSize(1,1);
-      if(n===1||n===2){smaa??=new SMAAPass(w,h);smaa.setSize(w,h);}
+      if(n>=1){smaa??=new SMAAPass(w,h);smaa.setSize(w,h);}
       else if(smaa){smaa.dispose();smaa=null;}
     }
     px.set(1/w,1/h);
     r.toneMappingExposure=mundo.userData.exposicao||.88;
     const mat=cam.projectionMatrix.elements,ox=mat[8],oy=mat[9];
-    if(n===3){
+    if(n===3&&foco===0){
       mat[8]+=((frame%4)-1.5)*.41/w;mat[9]+=(((frame*3)%4)-1.5)*.41/h;frame++;
     }
     r.setRenderTarget(cena);r.render(mundo,cam);
@@ -179,7 +180,7 @@ export function pipeline(r){
       passar(halo,brilho);
       u.historia.value=n===3?anterior.texture:null;
       passar(efeitos,atual);
-      if(n===3){
+      if(n===3&&foco===0){
         u.finalTex.value=atual.texture;
         const tmp=anterior;anterior=atual;atual=tmp;
       }else{

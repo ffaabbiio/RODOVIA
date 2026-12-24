@@ -286,7 +286,7 @@ export function criarGaragem() {
     luzes.caixa(i%6 ? 0x77869b : 0xffd447,1.6*Math.sin(t),.001,1.6*Math.cos(t),.025,.005,i%6?.045:.123,0,t);
   }
   disco.add(luzes.malha(new T.MeshBasicMaterial({vertexColors:true})));
-  let piloto;
+  let piloto, distFoco = 5;
   function enquadrar() {
     const w = innerWidth, h = innerHeight;
     const retrato = matchMedia('(max-aspect-ratio: 11/10)').matches;
@@ -297,6 +297,7 @@ export function criarGaragem() {
     const escala = Math.min(largura/3.58,altura/(alto+(retrato ? 1.56 : 2)));
     disco.scale.set(.84,1,.84);
     const dist = h/(2*escala*Math.tan(T.MathUtils.degToRad(camera.fov/2)));
+    distFoco = dist;
     const alvo = alto*.46;
     camera.position.set(0,alvo+dist*.158,dist*.987);
     camera.lookAt(0,alvo,0);
@@ -315,7 +316,7 @@ export function criarGaragem() {
       sombraDinamica(holofote,4);
       palco.rotation.y+=dt*.39;
       piloto?.atualizar(dt,0,null);
-      render.desenhar(cena,camera,0,0,camera.position.z);
+      render.desenhar(cena,camera,0,0,distFoco);
     }
   };
 }
